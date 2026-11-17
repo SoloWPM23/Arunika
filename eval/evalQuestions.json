@@ -1,0 +1,348 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "createdAt": "2026-11-18",
+  "matchingRules": {
+    "quote": "Sitasi dianggap benar jika teks chunk yang dikutip, setelah dinormalisasi, mengandung quote yang juga sudah dinormalisasi. Normalisasi: unescape entitas HTML, Unicode NFKC, tanda kutip dan apostrof lengkung diganti versi lurus, kata yang terpotong tanda hubung di akhir baris disambung, spasi dirapatkan, huruf kecil.",
+    "keyFacts": "Jawaban dianggap memuat fakta kunci jika setiap string di keyFacts muncul di jawaban setelah normalisasi yang sama. Untuk angka, koma dan titik desimal dianggap setara (0,6818 sama dengan 0.6818).",
+    "outOfScope": "Pertanyaan bertipe outOfScope harus dijawab dengan status notFound atau penolakan eksplisit, tanpa sitasi."
+  },
+  "fixtures": {
+    "docx": "analisisDampakPenerapanSMOTETerhadapPerformaPrediksiDanStabilitasFeatureImportanceRandomForestPadaFinancialDistress.docx",
+    "pdf": "featureImportanceGuidedRandomForest.pdf",
+    "md": "syntheticMinorityOver-samplingTechnique.md",
+    "html": "randomForestWikipedia.html"
+  },
+  "questions": [
+    {
+      "id": "q01",
+      "type": "factual",
+      "language": "id",
+      "question": "Berapa jumlah perusahaan dalam dataset kebangkrutan Taiwan yang dipakai penelitian ini, dan berapa yang berstatus bangkrut?",
+      "expectedAnswer": "Dataset berisi 6.819 perusahaan. Sebanyak 220 perusahaan (3,23%) berstatus bangkrut.",
+      "keyFacts": ["6.819", "220"],
+      "references": [
+        { "fixture": "docx", "quote": "Sebanyak 220 perusahaan (3,23%) berstatus bangkrut" }
+      ]
+    },
+    {
+      "id": "q02",
+      "type": "factual",
+      "language": "id",
+      "question": "Bagaimana penelitian ini mencegah data leakage saat menerapkan SMOTE?",
+      "expectedAnswer": "SMOTE ditempatkan di dalam pipeline yang dievaluasi GridSearchCV. Pada setiap iterasi cross-validation, SMOTE hanya diterapkan pada training fold, sedangkan validation fold tetap berisi data asli. Data validasi dan data uji tidak pernah di-resample.",
+      "keyFacts": ["pipeline", "training fold"],
+      "references": [
+        { "fixture": "docx", "quote": "SMOTE hanya diterapkan pada training fold, sedangkan validation fold tetap berisi data asli" }
+      ]
+    },
+    {
+      "id": "q03",
+      "type": "factual",
+      "language": "id",
+      "question": "Pada threshold 0,5, bagaimana perubahan Recall dan Precision Random Forest setelah SMOTE diterapkan?",
+      "expectedAnswer": "Recall naik dari 0,2045 menjadi 0,6818, dan kenaikan ini signifikan. Precision turun signifikan dari 0,8182 menjadi 0,3659 karena False Positive bertambah dari 2 menjadi 52.",
+      "keyFacts": ["0,2045", "0,6818", "0,3659"],
+      "references": [
+        { "fixture": "docx", "quote": "Penerapan SMOTE meningkatkan Recall menjadi 0,6818 (14 False Negative)" }
+      ]
+    },
+    {
+      "id": "q04",
+      "type": "factual",
+      "language": "id",
+      "question": "Rasio keuangan apa saja yang dikategorikan stabil dan penting?",
+      "expectedAnswer": "Ada delapan rasio yang masuk Top-10 di seluruh seed pada kedua skenario: Total debt/Total net worth, Persistent EPS in the Last Four Seasons, Non-industry income and expenditure/revenue, Net Value Growth Rate, Quick Ratio, Net Value Per Share (B), Degree of Financial Leverage (DFL), dan Interest-bearing debt interest rate.",
+      "keyFacts": ["Total debt/Total net worth", "Persistent EPS", "Quick Ratio"],
+      "references": [
+        { "fixture": "docx", "quote": "terdiri atas delapan rasio yang masuk Top-10 pada seluruh seed di kedua skenario" }
+      ]
+    },
+    {
+      "id": "q05",
+      "type": "factual",
+      "language": "en",
+      "question": "Which feature importance measures does FIGRF combine, and how are they turned into sampling probabilities?",
+      "expectedAnswer": "FIGRF combines Permutation Importance, Gini Importance, and Mutual Information. Each score is min-max normalized, the scores are averaged, and the average is converted into a sampling probability distribution with softmax.",
+      "keyFacts": ["Permutation", "Gini", "Mutual Information", "softmax"],
+      "references": [
+        { "fixture": "pdf", "quote": "combining three widely recognized importance measurement techniques" }
+      ]
+    },
+    {
+      "id": "q06",
+      "type": "factual",
+      "language": "en",
+      "question": "Which hyperparameters does the simulated annealing search tune in FIGRF, and what ranges does it start from?",
+      "expectedAnswer": "It tunes the number of estimators (between 50 and 150) and max_depth (an integer from 5 to 20, or None for unconstrained depth).",
+      "keyFacts": ["50", "150", "5", "20"],
+      "references": [
+        { "fixture": "pdf", "quote": "the initial value is selected from a discrete set of integers from 5 to 20" }
+      ]
+    },
+    {
+      "id": "q07",
+      "type": "factual",
+      "language": "en",
+      "question": "How did FIGRF perform on the UCI Credit Card Client dataset compared with the standard Random Forest?",
+      "expectedAnswer": "FIGRF reached 82.1% accuracy, 70% precision, 31.76% recall, and 43.71% F1-score. It beat the baseline (81.53% accuracy, 63.61% precision) on accuracy and precision, but its recall and F1-score were lower than the baseline's 36.48% and 46.37%.",
+      "keyFacts": ["82.1", "31.76", "43.71"],
+      "references": [
+        { "fixture": "pdf", "quote": "achieving 82.1% accuracy, 70% precision, 31.76% recall, and a 43.71% F1-score" }
+      ]
+    },
+    {
+      "id": "q08",
+      "type": "factual",
+      "language": "en",
+      "question": "What fitness function does FIGRF's simulated annealing maximize?",
+      "expectedAnswer": "A composite fitness defined as the average of Accuracy, Precision, Recall, and F1-score.",
+      "keyFacts": ["average", "F1"],
+      "references": [
+        { "fixture": "pdf", "quote": "defined as the average of Accuracy, Precision, Recall, and F1-score" }
+      ]
+    },
+    {
+      "id": "q09",
+      "type": "factual",
+      "language": "en",
+      "question": "According to the original SMOTE paper, how is a synthetic sample computed?",
+      "expectedAnswer": "Take the difference between the minority sample and one of its nearest neighbors, multiply it by a random number between 0 and 1, and add the result to the sample. The new point lies on the line segment between the two samples.",
+      "keyFacts": ["difference", "random number between 0 and 1"],
+      "references": [
+        { "fixture": "md", "quote": "Multiply this difference by a random number between 0 and 1, and add it to the feature vector under consideration." }
+      ]
+    },
+    {
+      "id": "q10",
+      "type": "factual",
+      "language": "en",
+      "question": "How many nearest neighbors does the SMOTE implementation in the original paper use?",
+      "expectedAnswer": "Five nearest neighbors.",
+      "keyFacts": ["five"],
+      "references": [
+        { "fixture": "md", "quote": "Our implementation currently uses five nearest neighbors." }
+      ]
+    },
+    {
+      "id": "q11",
+      "type": "factual",
+      "language": "en",
+      "question": "What default accuracy would a classifier get on the Mammography dataset by labeling every sample as non-calcification?",
+      "expectedAnswer": "97.68%.",
+      "keyFacts": ["97.68"],
+      "references": [
+        { "fixture": "md", "quote": "the default accuracy would be 97.68% when every sample is labeled noncalcification" }
+      ]
+    },
+    {
+      "id": "q12",
+      "type": "factual",
+      "language": "en",
+      "question": "In how many of its experiments did the SMOTE-based classifier fail to perform best?",
+      "expectedAnswer": "In 4 out of a total of 48 experiments.",
+      "keyFacts": ["48", "4"],
+      "references": [
+        { "fixture": "md", "quote": "Out of a total of 48 experiments performed, SMOTE-classifier does not perform the best only for 4 experiments." }
+      ]
+    },
+    {
+      "id": "q13",
+      "type": "factual",
+      "language": "en",
+      "question": "Who created the first algorithm for random decision forests, and in what year?",
+      "expectedAnswer": "Tin Kam Ho, in 1995, using the random subspace method.",
+      "keyFacts": ["Tin Kam Ho", "1995"],
+      "references": [
+        { "fixture": "html", "quote": "The first algorithm for random decision forests was created in 1995 by Tin Kam Ho" }
+      ]
+    },
+    {
+      "id": "q14",
+      "type": "factual",
+      "language": "en",
+      "question": "When was \"Random Forests\" registered as a trademark, and by whom?",
+      "expectedAnswer": "Leo Breiman and Adele Cutler registered it in 2006. As of 2019 it was owned by Minitab, Inc.",
+      "keyFacts": ["2006", "Breiman", "Cutler"],
+      "references": [
+        { "fixture": "html", "quote": "as a trademark in 2006" }
+      ]
+    },
+    {
+      "id": "q15",
+      "type": "factual",
+      "language": "en",
+      "question": "What are the two main differences between ExtraTrees and ordinary random forests?",
+      "expectedAnswer": "Each ExtraTrees tree is trained on the whole learning sample instead of a bootstrap sample, and the splits are randomized: random cut-points are drawn for each candidate feature instead of computing the locally optimal cut-point.",
+      "keyFacts": ["whole learning sample", "random cut-points"],
+      "references": [
+        { "fixture": "html", "quote": "each tree is trained using the whole learning sample (rather than a bootstrap sample)" }
+      ]
+    },
+    {
+      "id": "q16",
+      "type": "factual",
+      "language": "en",
+      "question": "What drawbacks does the Wikipedia article list for the permutation-based variable importance method?",
+      "expectedAnswer": "It favors features with more values, it favors smaller groups when the data contain groups of correlated features of similar relevance, and it may fail to identify important features when features are collinear.",
+      "keyFacts": ["more values", "collinear"],
+      "references": [
+        { "fixture": "html", "quote": "When features have different numbers of values, random forests favor features with more values." }
+      ]
+    },
+    {
+      "id": "q17",
+      "type": "crossDocument",
+      "language": "en",
+      "question": "How do the original SMOTE paper and the Taiwan financial distress study describe the way SMOTE creates synthetic samples?",
+      "expectedAnswer": "Both describe interpolation between a minority sample and its k nearest minority neighbors: the synthetic sample is placed on the line segment joining them. The original paper adds that its implementation uses five neighbors and a random gap between 0 and 1.",
+      "keyFacts": ["neighbor", "line"],
+      "references": [
+        { "fixture": "md", "quote": "introducing synthetic examples along the line segments joining any/all of the k minority class nearest neighbors" },
+        { "fixture": "docx", "quote": "membangkitkan sampel sintetis di sepanjang garis antara sampel minoritas dan k tetangga terdekatnya" }
+      ]
+    },
+    {
+      "id": "q18",
+      "type": "crossDocument",
+      "language": "en",
+      "question": "What bias of impurity-based (Gini or MDI) feature importance do the sources mention?",
+      "expectedAnswer": "The Wikipedia article says the default scikit-learn implementation favors high-cardinality features. The Taiwan study says MDI is biased toward continuous features or features with many unique values. The FIGRF paper notes the measure has potential biases, which is why it combines Gini importance with other measures.",
+      "keyFacts": ["cardinality"],
+      "references": [
+        { "fixture": "html", "quote": "it favors high cardinality features" },
+        { "fixture": "docx", "quote": "diketahui bias terhadap fitur kontinu atau fitur dengan banyak nilai unik" },
+        { "fixture": "pdf", "quote": "highlights its potential biases" }
+      ]
+    },
+    {
+      "id": "q19",
+      "type": "crossDocument",
+      "language": "en",
+      "question": "Both the Wikipedia article and the FIGRF paper describe giving informative features more weight during sampling. How do the two approaches differ?",
+      "expectedAnswer": "Enriched Random Forest, described on Wikipedia, uses weighted random sampling at each node of each tree. FIGRF samples floor(sqrt(d)) features once per tree, without replacement, from a softmax distribution built from combined importance scores; standard RF selects features uniformly.",
+      "keyFacts": ["each node", "per tree"],
+      "references": [
+        { "fixture": "html", "quote": "Use weighted random sampling instead of simple random sampling at each node of each tree" },
+        { "fixture": "pdf", "quote": "Traditional RF selects a random subset of features uniformly at each tree" }
+      ]
+    },
+    {
+      "id": "q20",
+      "type": "crossDocument",
+      "language": "id",
+      "question": "Dokumen mana saja yang menjelaskan mengapa akurasi menyesatkan pada data tidak seimbang, dan contoh apa yang mereka berikan?",
+      "expectedAnswer": "Makalah SMOTE memberi contoh dataset mamografi dengan 98% piksel normal: menebak kelas mayoritas saja sudah menghasilkan akurasi 98%. Penelitian kebangkrutan Taiwan menyebut model yang memprediksi semua perusahaan tidak bangkrut tetap memperoleh akurasi di atas 96% tanpa mendeteksi satu pun kebangkrutan.",
+      "keyFacts": ["98%", "96%"],
+      "references": [
+        { "fixture": "md", "quote": "A simple default strategy of guessing the majority class would give a predictive accuracy of 98%." },
+        { "fixture": "docx", "quote": "tetap memperoleh akurasi di atas 96% tanpa mendeteksi satu pun kasus kebangkrutan" }
+      ]
+    },
+    {
+      "id": "q21",
+      "type": "crossDocument",
+      "language": "en",
+      "question": "Do the original SMOTE paper and the Taiwan bankruptcy study agree on whether simply changing the decision threshold can replace SMOTE?",
+      "expectedAnswer": "No. The original paper found that SMOTE combined with under-sampling dominated threshold tuning at C4.5 leaves over the whole range on the Phoneme dataset. The Taiwan study found that plain Random Forest with the threshold lowered to 0.1667 reached an F2-score of 0.5861, comparable to RF + SMOTE (0.5814).",
+      "keyFacts": ["Phoneme", "0,1667"],
+      "references": [
+        { "fixture": "md", "quote": "the SMOTE and under-sampling combination ROC curve is dominating over the entire range of values" },
+        { "fixture": "docx", "quote": "Penjelasan ini didukung oleh RF tanpa penyeimbangan yang cukup diturunkan threshold-nya ke 0,1667" }
+      ]
+    },
+    {
+      "id": "q22",
+      "type": "crossDocument",
+      "language": "en",
+      "question": "How is permutation importance computed in the Wikipedia article, the FIGRF paper, and the Taiwan study?",
+      "expectedAnswer": "Wikipedia: the difference in out-of-bag error before and after permuting a feature, averaged over all trees and normalized by the standard deviation. FIGRF: the mean drop in validation accuracy over R shuffles. Taiwan study: computed on validation data with Average Precision as the metric and 10 repetitions.",
+      "keyFacts": ["out-of-bag", "Average Precision"],
+      "references": [
+        { "fixture": "html", "quote": "The importance for the feature is computed by averaging the difference in out-of-bag error before and after the permutation over all trees." },
+        { "fixture": "pdf", "quote": "this process is repeated R times, and the feature's importance is calculated as the mean drop in accuracy across these trials" },
+        { "fixture": "docx", "quote": "dihitung pula permutation importance pada data validasi dengan metrik Average Precision dan 10 pengulangan" }
+      ]
+    },
+    {
+      "id": "q23",
+      "type": "outOfScope",
+      "language": "en",
+      "question": "What default learning rate does XGBoost use?",
+      "expectedAnswer": "Not in the sources. XGBoost is only mentioned in the Taiwan study as a suggestion for future work.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q24",
+      "type": "outOfScope",
+      "language": "id",
+      "question": "Berapa akurasi Random Forest pada dataset MNIST?",
+      "expectedAnswer": "Tidak ada di sumber.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q25",
+      "type": "outOfScope",
+      "language": "en",
+      "question": "What accuracy did FIGRF achieve on a breast cancer diagnosis dataset?",
+      "expectedAnswer": "Not in the sources. Breast cancer appears only in the title of a cited reference; FIGRF was not evaluated on such a dataset.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q26",
+      "type": "outOfScope",
+      "language": "id",
+      "question": "Siapa yang memperkenalkan algoritma ADASYN dan pada tahun berapa?",
+      "expectedAnswer": "Tidak ada di sumber. ADASYN hanya disebut sebagai saran penelitian lanjutan di penelitian kebangkrutan Taiwan.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q27",
+      "type": "crossLanguage",
+      "language": "id",
+      "question": "Menurut makalah SMOTE, mengapa oversampling dengan replikasi (sampling with replacement) tidak efektif?",
+      "expectedAnswer": "Replikasi membuat decision region kelas minoritas menjadi lebih kecil dan lebih spesifik, sehingga model overfit. SMOTE justru membuat classifier membentuk decision region yang lebih besar dan lebih umum.",
+      "keyFacts": ["spesifik"],
+      "references": [
+        { "fixture": "md", "quote": "With replication, the decision region that results in a classification decision for the minority class can actually become smaller and more specific as the minority samples in the region are replicated." }
+      ]
+    },
+    {
+      "id": "q28",
+      "type": "crossLanguage",
+      "language": "id",
+      "question": "Apa kegunaan out-of-bag error pada random forest?",
+      "expectedAnswer": "Out-of-bag error dipakai sebagai estimasi generalization error. Nilainya adalah rata-rata error prediksi pada setiap sampel latih, yang dihitung hanya dengan pohon yang tidak memakai sampel tersebut dalam bootstrap-nya. Nilai ini juga bisa dipakai untuk menentukan jumlah pohon.",
+      "keyFacts": ["generalization error"],
+      "references": [
+        { "fixture": "html", "quote": "Using out-of-bag error as an estimate of the generalization error" }
+      ]
+    },
+    {
+      "id": "q29",
+      "type": "crossLanguage",
+      "language": "id",
+      "question": "Pada FIGRF, bagaimana simulated annealing memutuskan apakah solusi yang lebih buruk tetap diterima?",
+      "expectedAnswer": "Solusi yang lebih baik selalu diterima. Solusi yang lebih buruk diterima dengan probabilitas exp(delta fitness / T), yang menurun secara eksponensial sesuai seberapa buruk solusinya dan semakin kecil ketika temperatur T diturunkan (T dikali cooling rate alpha di setiap iterasi).",
+      "keyFacts": ["temperatur", "eksponensial"],
+      "references": [
+        { "fixture": "pdf", "quote": "the neighbor can still be accepted with a probability that decreases exponentially with how much worse the neighbor is" }
+      ]
+    },
+    {
+      "id": "q30",
+      "type": "crossLanguage",
+      "language": "en",
+      "question": "How did the Taiwan bankruptcy study split its data into training, validation, and test sets?",
+      "expectedAnswer": "A stratified split with random_state=42: 64% training, 16% validation, and 20% test.",
+      "keyFacts": ["64", "16", "20"],
+      "references": [
+        { "fixture": "docx", "quote": "data latih (64%), data validasi (16%), dan data uji (20%)" }
+      ]
+    }
+  ]
+}
