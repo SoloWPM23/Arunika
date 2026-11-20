@@ -1,0 +1,159 @@
+/* Layar 08: kartu gaya dengan radio 20px, segmented 40px, select 40px dengan ikon bahasa. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.label {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  color: var(--text-primary);
+  font: var(--text-label);
+}
+
+.card,
+.cardActive {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.cardActive {
+  border: 2px solid var(--accent-default);
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  background: var(--accent-subtle);
+}
+
+.radio {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  appearance: none;
+  cursor: pointer;
+}
+
+.radio:checked {
+  border: 6px solid var(--accent-default);
+}
+
+.radio:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.cardText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cardTitle {
+  color: var(--text-primary);
+  font: var(--text-body-strong);
+  line-height: 20px;
+}
+
+.cardDetail {
+  color: var(--text-secondary);
+  font: 400 13px/18px var(--font-family);
+}
+
+.custom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.custom textarea {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: var(--text-body);
+  resize: vertical;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
+}
+
+.segment,
+.segmentActive {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.segmentActive {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px var(--shadow-raised);
+}
+
+.select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.select select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: 400 14px/20px var(--font-family);
+  appearance: none;
+  cursor: pointer;
+}
+
+.help {
+  color: var(--text-secondary);
+  font: var(--text-caption);
+}
+
+.error {
+  margin-top: var(--space-3);
+  color: var(--status-danger);
+  font: var(--text-caption);
+}

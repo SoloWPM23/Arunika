@@ -1,0 +1,61 @@
+/* Toggle/On dan Toggle/Off: 36x20, radius penuh, padding 2, knob 16. Border Off ada di dalam ukuran
+   (strokes included), jadi dibuat dengan inset shadow agar posisi knob sama dengan desain (x 3 dan 18). */
+.on,
+.off {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-full);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.on {
+  background: var(--accent-default);
+}
+
+.off {
+  background: var(--bg-muted);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.knob {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--text-tertiary);
+  transition:
+    transform 150ms ease,
+    background-color 150ms ease;
+}
+
+.on .knob {
+  background: var(--text-on-accent);
+  transform: translateX(15px);
+}
+
+.on:focus-visible,
+.off:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.on:disabled,
+.off:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .on,
+  .off,
+  .knob {
+    transition: none;
+  }
+}

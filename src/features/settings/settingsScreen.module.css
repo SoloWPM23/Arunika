@@ -1,0 +1,119 @@
+/* Ukuran mengikuti layar 16: menu 240px, jarak 48px, konten 760px. */
+.layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 760px);
+  gap: 48px;
+  align-items: start;
+  justify-content: center;
+  padding: var(--space-8) var(--space-10);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navItem,
+.navActive {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.navItem:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.navItem:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.navLock {
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.navActive {
+  background: var(--accent-subtle);
+  color: var(--accent-on-subtle);
+  font: var(--text-body-strong);
+}
+
+.content {
+  min-width: 0;
+}
+
+.heading {
+  margin-bottom: var(--space-6);
+  font: var(--text-h1);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+}
+
+.rowTitle {
+  font: var(--text-body-strong);
+}
+
+.rowDetail {
+  color: var(--text-secondary);
+  font: var(--text-caption);
+  word-break: break-all;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--bg-muted);
+}
+
+.segment,
+.segmentActive {
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.segmentActive {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.select {
+  min-height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}

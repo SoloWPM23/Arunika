@@ -1,0 +1,284 @@
+.page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--space-8);
+}
+
+.card {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  width: min(1000px, 100%);
+  min-height: 640px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: 24px;
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px var(--shadow-raised);
+}
+
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 36px var(--space-10);
+  background: var(--accent-subtle);
+}
+
+.logo {
+  width: 48px;
+  height: 48px;
+}
+
+.headline {
+  font: 600 28px/36px var(--font-family);
+  letter-spacing: -0.2px;
+  color: var(--accent-on-subtle);
+}
+
+.lead {
+  font: 400 15px/24px var(--font-family);
+  color: var(--text-secondary);
+}
+
+.illustration {
+  width: 100%;
+  height: 176px;
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step,
+.stepActive {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+}
+
+.stepActive {
+  color: var(--accent-on-subtle);
+  font: var(--text-body-strong);
+}
+
+/* Penanda langkah: radio untuk langkah aktif, checkbox kosong untuk langkah berikutnya. */
+.indicatorCurrent,
+.indicatorNext,
+.indicatorDone {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  background: var(--bg-surface);
+}
+
+.indicatorCurrent {
+  border: 6px solid var(--accent-default);
+  border-radius: var(--radius-full);
+}
+
+.indicatorNext {
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+}
+
+.indicatorDone {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: var(--accent-default);
+  color: var(--text-on-accent);
+}
+
+
+/* Step content: padding 40 40 32 40, jarak antarbagian 20px (layar 01). */
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-10) var(--space-10) var(--space-8);
+}
+
+.stepCount {
+  color: var(--text-tertiary);
+  font: var(--text-label);
+}
+
+.heading {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  font: var(--text-h1);
+}
+
+.description {
+  color: var(--text-secondary);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  font: var(--text-label);
+}
+
+.fieldLabel:not(:first-child) {
+  margin-top: var(--space-3);
+}
+
+.pathRow {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.pathInput {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--size-control);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+/* Kartu runtime: 100px, padding 16, radius 14; kartu terpilih ber-border accent 2px. */
+.runtimes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.runtimeSelected,
+.runtimeOption {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 100px;
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+}
+
+.runtimeSelected {
+  border: 2px solid var(--accent-default);
+  background: var(--accent-subtle);
+}
+
+.runtimeOption {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+}
+
+.runtimeLockedWrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.runtimeLockedWrap > div {
+  flex: 1;
+}
+
+.runtimeRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.radioOn,
+.radioOff {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+}
+
+.radioOn {
+  border: 6px solid var(--accent-default);
+}
+
+.radioOff {
+  border: 1.5px solid var(--border-strong);
+}
+
+.runtimeName {
+  font: 600 15px/22px var(--font-family);
+}
+
+.runtimeLock {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.runtimeDetail {
+  color: var(--text-secondary);
+  font: 400 13px/18px var(--font-family);
+}
+
+.hint,
+.warning,
+.error {
+  display: flex;
+  gap: 10px;
+  padding: var(--space-3) 14px;
+  border-radius: var(--radius-md);
+}
+
+.hint {
+  background: var(--status-info-subtle);
+  color: var(--text-primary);
+}
+
+.hint > :first-child {
+  flex-shrink: 0;
+  color: var(--status-info);
+}
+
+.warning {
+  background: var(--status-warning-subtle);
+  color: var(--status-warning);
+}
+
+.error {
+  background: var(--status-danger-subtle);
+  color: var(--status-danger);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: auto;
+  padding-top: var(--space-1);
+}
+
+.footerSpacer {
+  flex: 1;
+}
+
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--status-warning-subtle);
+  color: var(--status-warning);
+  /* Nama file panjang tanpa spasi tetap dipatah di dalam kotak. */
+  overflow-wrap: anywhere;
+}

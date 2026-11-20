@@ -1,0 +1,81 @@
+/* Layar 09: kartu guide berlatar accent/subtle radius 12, chip topik, metadata 12px. */
+.viewer {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  padding: 0 var(--space-5) var(--space-6);
+  overflow-y: auto;
+}
+
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--accent-subtle);
+}
+
+.guideTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-on-subtle);
+  font: var(--text-label);
+}
+
+.guideSummary {
+  color: var(--text-primary);
+  font: 400 14px/22px var(--font-family);
+}
+
+.guidePending {
+  color: var(--text-tertiary);
+}
+
+.topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.topic {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: 400 13px/20px var(--font-family);
+}
+
+.meta {
+  color: var(--text-tertiary);
+  font: var(--text-caption);
+}
+
+.failed {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: 12px;
+  background: var(--status-danger-subtle);
+  color: var(--status-danger);
+}
+
+.error {
+  padding: var(--space-4) var(--space-5);
+  color: var(--status-danger);
+}
+
+/* Label passage yang dikutip (layar 09): nomor sitasi lalu keterangan, berwarna dawn. */
+.citedNumber {
+  margin-right: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}

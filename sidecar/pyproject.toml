@@ -1,0 +1,33 @@
+[project]
+name = "arunikaSidecar"
+version = "0.1.0"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "beautifulsoup4>=4.15.0",
+    "ebooklib>=0.21",
+    "httpx>=0.28.1",
+    "pydantic>=2.14.3",
+    "pymupdf>=2.1",
+    "python-docx>=1.2.0",
+    "tokenizers>=0.23.3",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "N"]
+# Pengecualian lowerCamelCase sesuai Architecture.md bagian 11
+ignore = ["N801", "N802", "N803", "N806", "N815", "N816", "N999"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+python_files = ["test*.py"]
+python_functions = ["test*"]
+# Tes integrasi butuh LM Studio menyala; jalankan dengan: uv run pytest -m integration
+markers = ["integration: butuh server LM Studio yang menyala"]
+addopts = "-m 'not integration'"

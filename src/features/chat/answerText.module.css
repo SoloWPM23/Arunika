@@ -1,0 +1,43 @@
+/* Paragraf jawaban 16/26; nomor sitasi 13 semibold berwarna dawn di dalam baris (layar 03). */
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.paragraph {
+  color: var(--text-primary);
+  font: 400 16px/26px var(--font-family);
+  overflow-wrap: anywhere;
+}
+
+.citation,
+.citationPending {
+  display: inline-block;
+  margin-left: var(--space-1);
+  padding: 0 2px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--dawn-default);
+  font: 600 13px/26px var(--font-family);
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}
+
+.citation {
+  cursor: pointer;
+}
+
+.keepTogether {
+  white-space: nowrap;
+}
+
+.citation:hover {
+  background: var(--dawn-subtle);
+}
+
+.citation:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}

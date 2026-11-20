@@ -1,0 +1,5 @@
+{
+  "rules": [
+    { "match": "nomic-embed-text", "document": "search_document: ", "query": "search_query: " }
+  ]
+}

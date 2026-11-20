@@ -1,0 +1,149 @@
+/* Ukuran mengikuti layar 03 di Arunika.figcraft. */
+.layout {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr) 360px;
+  gap: var(--space-3);
+  height: calc(100vh - 56px);
+  padding: var(--space-3);
+}
+
+/* Source viewer membuka panel kiri selebar 500px (layar 09). */
+.layoutViewer {
+  grid-template-columns: 500px minmax(0, 1fr) 360px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--border-default);
+  border-radius: 16px;
+  background: var(--bg-surface);
+}
+
+.panelHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding: 0 var(--space-3) 0 var(--space-5);
+}
+
+.panelTitle {
+  font: var(--text-h3);
+}
+
+.headerTools {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.viewerHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+}
+
+.viewerTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 15px/24px var(--font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  margin: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--status-danger-subtle);
+  color: var(--status-danger);
+}
+
+.sourceActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-3);
+}
+
+.sourceActions button {
+  width: 100%;
+}
+
+.empty {
+  margin-top: var(--space-6);
+  padding: 0 var(--space-5);
+  color: var(--text-tertiary);
+  text-align: center;
+}
+
+.studioGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+/* Studio/Tile: 64px, padding 12 8 12 12, jarak baris 4. */
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  border: none;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  text-align: left;
+}
+
+button.tile:disabled {
+  cursor: not-allowed;
+}
+
+.tileTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+  color: var(--text-secondary);
+}
+
+.tileLabel {
+  font: var(--text-label);
+}
+
+.notesHeader {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: var(--space-2) var(--space-3) var(--space-1) var(--space-5);
+  border-top: 1px solid var(--border-default);
+}
+
+.notesTitle {
+  font: 600 14px/20px var(--font-family);
+}
+
+/* Kutipan tersimpan dari sumber yang sudah dihapus. */
+.excerpt {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--dawn-default);
+  border-radius: var(--radius-md);
+  background: var(--dawn-subtle);
+  color: var(--text-primary);
+  font: 400 14px/22px var(--font-family);
+  white-space: pre-wrap;
+}

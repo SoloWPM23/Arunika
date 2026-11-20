@@ -1,0 +1,144 @@
+.root {
+  position: relative;
+}
+
+.trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ModelPicker: pill 36px. */
+.pill .trigger {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full);
+}
+
+/* Select di onboarding: 44px, radius 10, ikon di kiri. */
+.field .trigger {
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+
+.trigger:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.dotOn,
+.dotOff {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--status-success);
+}
+
+.dotOff {
+  background: var(--text-tertiary);
+}
+
+.value {
+  overflow: hidden;
+  color: var(--text-primary);
+  font: var(--text-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field .value {
+  font: var(--text-body-strong);
+}
+
+.meta,
+.runtime {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font: 400 13px/18px var(--font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: max(100%, 320px);
+  max-height: 360px;
+  margin: 0;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 24px var(--shadow-overlay);
+  list-style: none;
+  outline: none;
+}
+
+.field .list {
+  left: 0;
+}
+
+.option,
+.optionActive {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.optionActive {
+  background: var(--bg-subtle);
+}
+
+.optionHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--accent-default);
+}
+
+.optionName {
+  color: var(--text-primary);
+  font: var(--text-body-strong);
+}
+
+.optionMeta {
+  color: var(--text-tertiary);
+  font: var(--text-caption);
+}
+
+.optionBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

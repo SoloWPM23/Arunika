@@ -1,0 +1,94 @@
+/* Jendela splash 360x248 tanpa bingkai. Logo adalah satu-satunya elemen berwarna; status tenang di bawah. */
+.splash {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100vh;
+  padding: var(--space-8) var(--space-6) var(--space-6);
+  background: var(--bg-surface);
+  user-select: none;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.logo {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+}
+
+.name {
+  color: var(--text-primary);
+  font: var(--text-h2);
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.text,
+.textIssue {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font: var(--text-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.textIssue {
+  color: var(--text-primary);
+}
+
+.textIssue > :first-child {
+  color: var(--status-warning);
+}
+
+.detail {
+  color: var(--text-tertiary);
+  font: var(--text-caption);
+}
+
+.meterRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.meter {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+}
+
+.meterValue {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent-default);
+  transition: width 200ms ease;
+}
+
+.count {
+  color: var(--text-tertiary);
+  font: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meterValue {
+    transition: none;
+  }
+}

@@ -1,0 +1,78 @@
+/* Teks sumber di layar 09: paragraf 14/24, heading 15 semibold, passage dikutip bergaris dawn. */
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  color: var(--text-secondary);
+  font: 400 14px/24px var(--font-family);
+}
+
+.paragraph,
+.listItem,
+.tableRow {
+  overflow-wrap: anywhere;
+}
+
+.listItem {
+  position: relative;
+  padding-left: var(--space-5);
+}
+
+.listItem::before {
+  position: absolute;
+  left: var(--space-1);
+  content: "\2022";
+  color: var(--text-tertiary);
+}
+
+.tableRow {
+  font: 400 13px/20px var(--font-family);
+  color: var(--text-tertiary);
+}
+
+.heading {
+  margin-top: var(--space-2);
+  color: var(--text-primary);
+}
+
+.level1 {
+  font: var(--text-h2);
+}
+
+.level2 {
+  font: var(--text-h3);
+}
+
+.level3 {
+  font: 600 15px/22px var(--font-family);
+}
+
+.code {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  font: 400 13px/20px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.cited {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--dawn-default);
+  border-radius: var(--radius-md);
+  background: var(--dawn-subtle);
+  color: var(--text-primary);
+}
+
+.mark {
+  background: transparent;
+  color: inherit;
+}
+
+.citedLabel {
+  display: block;
+  margin-bottom: var(--space-2);
+  color: var(--dawn-on-subtle);
+  font: var(--text-label);
+}

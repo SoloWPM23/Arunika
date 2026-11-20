@@ -3,3 +3,41 @@ CLAUDE.md
 docs/
 userInterfaceDesign/
 .claude/
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/binaries/
+src-tauri/gen/
+sidecar/.venv/
+sidecar/build/
+sidecar/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+graphify-out/
+
+# Rahasia dan konfigurasi lokal
+.env
+.env.*
+*.pem
+*.key
+
+# Data, log, dan database lokal
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# Hasil build dan cache lain
+coverage/
+*.tsbuildinfo
+.vite/
+
+# File editor dan sistem operasi
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
