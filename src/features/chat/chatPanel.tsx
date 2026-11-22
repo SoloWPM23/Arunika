@@ -22,6 +22,8 @@ type chatPanelProps = {
   usableSourceCount: number;
   modelName: (modelId: string) => string;
   onOpenCitation: (citation: chatCitation) => void;
+  /** Jawaban yang sudah punya catatan Save to note (NTE-02). */
+  savedMessageIds: ReadonlySet<string>;
 };
 
 /** Teks jawaban tanpa penanda sitasi, untuk Copy. */
@@ -31,7 +33,14 @@ export function plainAnswer(content: string): string {
     .join("\n\n");
 }
 
-export function ChatPanel({ className, notebookId, usableSourceCount, modelName, onOpenCitation }: chatPanelProps) {
+export function ChatPanel({
+  className,
+  notebookId,
+  usableSourceCount,
+  modelName,
+  onOpenCitation,
+  savedMessageIds,
+}: chatPanelProps) {
   const { t } = useTranslation();
   const [messages, setMessages] = useState<chatMessage[]>([]);
   const [live, setLive] = useState<liveAnswer | null>(null);
@@ -42,6 +51,7 @@ export function ChatPanel({ className, notebookId, usableSourceCount, modelName,
   const [clearing, setClearing] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
   const busy = live !== null;
@@ -130,6 +140,18 @@ export function ChatPanel({ className, notebookId, usableSourceCount, modelName,
     window.setTimeout(() => setCopiedId((current) => (current === message.id ? null : current)), 1500);
   };
 
+  // Status Saved datang dari daftar catatan lewat event notesChanged, bukan dari respons command ini.
+  const saveToNote = async (message: chatMessage) => {
+    setSavingId(message.id);
+    try {
+      await tauriApi.saveResponseToNote(message.id);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSavingId(null);
+    }
+  };
+
   const rate = (message: chatMessage, value: 1 | -1) => {
     const feedback = message.feedback === value ? 0 : value;
     setMessages((current) => current.map((item) => (item.id === message.id ? { ...item, feedback } : item)));
@@ -195,11 +217,13 @@ export function ChatPanel({ className, notebookId, usableSourceCount, modelName,
           <div className={styles.actions}>
             {message.status === "complete" && (
               <>
-                <span title={t("chat.saveToNoteLater")}>
-                  <Button icon="pin" disabled>
-                    {t("chat.saveToNote")}
-                  </Button>
-                </span>
+                <Button
+                  icon={savedMessageIds.has(message.id) ? "check" : "pin"}
+                  disabled={savedMessageIds.has(message.id) || savingId === message.id}
+                  onClick={() => void saveToNote(message)}
+                >
+                  {savedMessageIds.has(message.id) ? t("chat.savedToNote") : t("chat.saveToNote")}
+                </Button>
                 <IconButton
                   icon={copiedId === message.id ? "check" : "copy"}
                   label={copiedId === message.id ? t("chat.copied") : t("chat.copy")}

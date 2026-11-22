@@ -19,10 +19,11 @@ What works today:
 - Sources: PDF (text-based), DOCX, TXT, Markdown, EPUB, local HTML files, and pasted text, up to 300 per notebook. Each source is processed in the background and gets a short source guide with its main topics.
 - Source viewer: the guide, the extracted text, and the passage a citation points to, highlighted.
 - Chat: answers that cite numbered passages you can click, a collapsible view of the model's reasoning while it answers, Stop and Regenerate, suggested follow-up questions, and per-notebook settings for style, answer length, and output language (English or Indonesian).
+- Notes: write your own notes in Markdown, save a chat answer together with its citations, and turn any note into a source.
 - LM Studio control: Arunika can start the LM Studio server when it opens, keep your models loaded, and unload them when it closes. You can turn this off in Settings > General.
 - English and Indonesian interface, light and dark themes.
 
-Not built yet: Notes (saving answers and writing your own), Studio (reports, flashcards, quizzes, mind maps), notebook export and import, and the Windows installer. Features planned for later versions appear in the interface as locked and marked "Under development".
+Not built yet: Studio (reports, flashcards, quizzes, mind maps), notebook export and import, and the Windows installer. Features planned for later versions appear in the interface as locked and marked "Under development".
 
 ## What you need
 
@@ -73,7 +74,7 @@ Tests that need a running LM Studio are skipped by default.
 - `src/`: the React interface.
 - `src-tauri/`: the Rust core. It owns the database, the job queue, retrieval, and the connection to LM Studio.
 - `sidecar/`: a Python process for document parsing, chunking, and calls to the model. It talks to the Rust core over stdin and stdout only and opens no network port.
-- `eval/`: the evaluation set, with test questions and third-party documents used to measure answer quality.
+- `eval/`: the evaluation set, with test questions and third-party documents used to measure answer quality. `eval/runEval.mjs` runs it against a debug build of the app; the comment at the top of the file shows how.
 
 ## Privacy
 

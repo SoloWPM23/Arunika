@@ -17,6 +17,7 @@ import {
   type sidecarHealth,
   type uiLanguage,
 } from "./lib/tauriApi";
+import { saveRuntimePatch } from "./lib/runtime";
 import { applyTheme, resolveTheme, systemPrefersDark, type themePreference } from "./lib/theme";
 
 type screen =
@@ -145,8 +146,8 @@ export function App() {
   const selectChatModel = async (chatModel: string) => {
     if (!runtime) return;
     try {
-      const settings = await tauriApi.saveRuntimeSettings({ ...runtime.settings, chatModel }, false);
-      setRuntime({ ...runtime, settings });
+      const settings = await saveRuntimePatch(runtime.settings, { chatModel });
+      setRuntime((current) => current && { ...current, settings });
     } catch {
       // Jika gagal disimpan, tampilan dikembalikan ke kondisi runtime yang sebenarnya.
       await refreshRuntime();

@@ -14,6 +14,12 @@ pub struct appConfig {
 }
 
 pub fn systemConfigRoot() -> Option<PathBuf> {
+    // Build debug bisa diarahkan ke folder config lain lewat ARUNIKA_CONFIG_ROOT, dipakai eval agar
+    // notebook dan pengaturan pengguna tidak tersentuh. Build rilis tidak membaca variabel ini.
+    #[cfg(debug_assertions)]
+    if let Some(root) = std::env::var_os("ARUNIKA_CONFIG_ROOT") {
+        return Some(PathBuf::from(root));
+    }
     // Di Windows ini adalah %APPDATA% (Roaming).
     dirs::config_dir()
 }

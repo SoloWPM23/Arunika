@@ -6,6 +6,7 @@ pub mod deletion;
 pub mod jobRepository;
 pub mod migrations;
 pub mod notebookRepository;
+pub mod noteRepository;
 pub mod runtimeSettings;
 pub mod settingsRepository;
 pub mod sourceRepository;

@@ -102,6 +102,7 @@ pub async fn addSourceFiles(
             storedFileName: &stored.storedFileName,
             byteSize: stored.byteSize as i64,
             contentHash: &stored.contentHash,
+            originNoteId: None,
         };
         match registerSource(&state, &source, nowMillis())? {
             insertOutcome::inserted => results.push(result(&fileName, "added", Some(id), None)),
@@ -122,32 +123,47 @@ pub async fn addPastedText(
     title: String,
     text: String,
 ) -> Result<addResult, String> {
-    let title = sources::validTitle(&title).map_err(toText)?;
     if text.trim().is_empty() {
         return Err("pasted text is empty".into());
     }
-    let count = withConnection(&state, |conn, _| sources::countSources(conn, &notebookId).map_err(toText))?;
+    addTextSource(&app, &state, &notebookId, "pastedText", &title, &text, None)
+}
+
+/// Menyimpan teks sebagai file `.md` lalu mendaftarkannya sebagai sumber, untuk teks yang ditempel
+/// (SRC-02) dan catatan yang di-convert (NTE-04).
+pub fn addTextSource(
+    app: &AppHandle,
+    state: &appState,
+    notebookId: &str,
+    kind: &str,
+    title: &str,
+    text: &str,
+    originNoteId: Option<&str>,
+) -> Result<addResult, String> {
+    let title = sources::validTitle(title).map_err(toText)?;
+    let count = withConnection(state, |conn, _| sources::countSources(conn, notebookId).map_err(toText))?;
     if count >= sources::maxSourcesPerNotebook {
         return Ok(result(&title, "limit", None, None));
     }
     let id = uuid::Uuid::now_v7().to_string();
-    let stored = fileStore::writeSourceText(&dataDirOf(&state)?, &notebookId, &id, &text).map_err(toText)?;
+    let stored = fileStore::writeSourceText(&dataDirOf(state)?, notebookId, &id, text).map_err(toText)?;
     let source = newSource {
         id: &id,
-        notebookId: &notebookId,
-        kind: "pastedText",
+        notebookId,
+        kind,
         title: &title,
         originalFileName: None,
         storedFileName: &stored.storedFileName,
         byteSize: stored.byteSize as i64,
         contentHash: &stored.contentHash,
+        originNoteId,
     };
-    let outcome = match registerSource(&state, &source, nowMillis())? {
+    let outcome = match registerSource(state, &source, nowMillis())? {
         insertOutcome::inserted => result(&title, "added", Some(id), None),
         insertOutcome::duplicate(existing) => result(&title, "duplicate", None, Some(existing)),
     };
     state.jobWake.notify_one();
-    emitSourcesChanged(&app, &notebookId);
+    emitSourcesChanged(app, notebookId);
     Ok(outcome)
 }
 

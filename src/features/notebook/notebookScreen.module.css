@@ -12,6 +12,15 @@
   grid-template-columns: 500px minmax(0, 1fr) 360px;
 }
 
+/* Editor catatan melebarkan panel Studio dengan ukuran yang sama dengan source viewer. */
+.layoutNote {
+  grid-template-columns: 320px minmax(0, 1fr) 500px;
+}
+
+.layoutViewer.layoutNote {
+  grid-template-columns: 500px minmax(0, 1fr) 500px;
+}
+
 .panel {
   display: flex;
   flex-direction: column;

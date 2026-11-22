@@ -316,7 +316,6 @@
       "internal": "The answer could not be finished."
     },
     "saveToNote": "Save to note",
-    "saveToNoteLater": "Available when Notes are ready",
     "copy": "Copy",
     "copied": "Copied",
     "goodResponse": "Good response",
@@ -329,7 +328,8 @@
     "clearBody": "All questions and answers in this notebook are deleted. Sources and notes stay.",
     "clear": "Clear",
     "deletedTitle": "Source deleted",
-    "deletedBody": "\"{{title}}\" was removed from this notebook. The cited passage is kept with the answer:"
+    "deletedBody": "\"{{title}}\" was removed from this notebook. The cited passage is kept with the answer:",
+    "savedToNote": "Saved"
   },
   "configure": {
     "title": "Configure chat",
@@ -350,5 +350,28 @@
     "languageHelp": "Applies to chat, Studio outputs and Audio Overviews. Quality depends on your model.",
     "languageEn": "English",
     "languageId": "Bahasa Indonesia"
+  },
+  "notes": {
+    "back": "Back to Studio",
+    "kind": {
+      "manual": "Written note",
+      "savedResponse": "Saved response"
+    },
+    "untitled": "Untitled note",
+    "titleLabel": "Note title",
+    "bodyLabel": "Note",
+    "bodyPlaceholder": "Write in Markdown",
+    "saving": "Saving",
+    "saved": "Saved",
+    "saveFailed": "Could not save: {{error}}",
+    "readOnly": "Saved responses keep the answer as it was, so they cannot be edited.",
+    "convert": "Convert to source",
+    "converted": "Added to Sources.",
+    "convertDuplicate": "Already in Sources as \"{{title}}\".",
+    "convertLimit": "This notebook already has 300 sources.",
+    "delete": "Delete note",
+    "deleteTitle": "Delete note?",
+    "deleteBody": "\"{{title}}\" will be deleted. A source made from this note stays in Sources.",
+    "open": "Open note {{title}}"
   }
 }

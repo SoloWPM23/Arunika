@@ -278,7 +278,13 @@ pub fn run() {
             commands::chatCommands::setMessageFeedback,
             commands::chatCommands::clearChat,
             commands::chatCommands::getChatConfig,
-            commands::chatCommands::saveChatConfig
+            commands::chatCommands::saveChatConfig,
+            commands::noteCommands::listNotes,
+            commands::noteCommands::createNote,
+            commands::noteCommands::updateNote,
+            commands::noteCommands::deleteNote,
+            commands::noteCommands::saveResponseToNote,
+            commands::noteCommands::convertNoteToSource
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

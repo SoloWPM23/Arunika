@@ -22,6 +22,8 @@ graphify-out/
 .env.*
 *.pem
 *.key
+*.pfx
+*.p12
 
 # Data, log, dan database lokal
 *.log

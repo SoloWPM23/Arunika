@@ -300,6 +300,8 @@ mod tests {
         assert_eq!(cleanCitations("A [1]. B [9]. C [2, 7].", 3), ("A [1]. B. C [2].".to_string(), vec![1, 2]));
         assert_eq!(cleanCitations("See [note] and [0] and [3][1]", 3), ("See [note] and and [3][1]".to_string(), vec![3, 1]));
         assert_eq!(cleanCitations("Unclosed [1", 3), ("Unclosed [1".to_string(), vec![]));
+        // Convert to source (NTE-04) membuang semua penanda dengan jumlah passage 0.
+        assert_eq!(cleanCitations("Q4 fits [1]. Q5 needs more [1, 2].", 0), ("Q4 fits. Q5 needs more.".to_string(), vec![]));
     }
 
     /// Sidecar tiruan: token dan hasil chat.answer disiapkan per tes.

@@ -19,10 +19,11 @@ Yang sudah berfungsi:
 - Sumber: PDF (berbasis teks), DOCX, TXT, Markdown, EPUB, file HTML lokal, dan teks yang ditempel, sampai 300 sumber per notebook. Setiap sumber diproses di latar dan mendapat source guide singkat beserta topik utamanya.
 - Source viewer: source guide, teks hasil ekstraksi, dan passage yang ditunjuk sitasi, lengkap dengan sorotannya.
 - Chat: jawaban dengan sitasi bernomor yang bisa diklik, tampilan proses berpikir model yang bisa dibuka selama menjawab, Stop dan Regenerate, saran pertanyaan lanjutan, serta pengaturan gaya, panjang jawaban, dan bahasa output (Inggris atau Indonesia) per notebook.
+- Notes: menulis catatan sendiri dalam Markdown, menyimpan jawaban chat beserta sitasinya, dan menjadikan catatan apa pun sebagai sumber.
 - Kendali LM Studio: Arunika bisa menyalakan server LM Studio saat dibuka, menjaga model tetap termuat, lalu melepasnya saat ditutup. Fitur ini bisa dimatikan di Settings > General.
 - Antarmuka bahasa Inggris dan Indonesia, tema terang dan gelap.
 
-Yang belum dibuat: Notes (menyimpan jawaban dan menulis catatan sendiri), Studio (report, flashcard, quiz, mind map), export dan import notebook, serta installer Windows. Fitur yang direncanakan untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development".
+Yang belum dibuat: Studio (report, flashcard, quiz, mind map), export dan import notebook, serta installer Windows. Fitur yang direncanakan untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development".
 
 ## Yang dibutuhkan
 
@@ -73,7 +74,7 @@ Tes yang membutuhkan LM Studio yang menyala dilewati secara bawaan.
 - `src/`: antarmuka React.
 - `src-tauri/`: inti Rust. Bagian ini mengelola database, antrian job, retrieval, dan koneksi ke LM Studio.
 - `sidecar/`: proses Python untuk parsing dokumen, chunking, dan pemanggilan model. Proses ini berkomunikasi dengan inti Rust hanya lewat stdin dan stdout, dan tidak membuka port jaringan.
-- `eval/`: set evaluasi, berisi pertanyaan uji dan dokumen pihak ketiga untuk mengukur kualitas jawaban.
+- `eval/`: set evaluasi, berisi pertanyaan uji dan dokumen pihak ketiga untuk mengukur kualitas jawaban. `eval/runEval.mjs` menjalankannya terhadap build debug aplikasi; cara pakainya ada di komentar di awal file.
 
 ## Privasi
 

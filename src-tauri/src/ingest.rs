@@ -364,7 +364,7 @@ pub mod tests {
                 originalFileName: Some("notes.txt"),
                 storedFileName: "s1.txt",
                 byteSize: 29,
-                contentHash: "h1",
+                contentHash: "h1",                originNoteId: None,
             },
             1,
         )

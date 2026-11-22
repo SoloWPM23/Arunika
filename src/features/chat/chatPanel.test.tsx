@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   clearChat: vi.fn(),
   getChatConfig: vi.fn(),
   saveChatConfig: vi.fn(),
+  saveResponseToNote: vi.fn(),
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
@@ -31,16 +32,18 @@ function scriptedAsk() {
   return { send: (event: chatEvent) => act(() => send(event)), finish: () => act(async () => finish()) };
 }
 
-const renderPanel = (usableSourceCount = 3, onOpenCitation = vi.fn()) =>
-  render(
-    <ChatPanel
-      className=""
-      notebookId="n1"
-      usableSourceCount={usableSourceCount}
-      modelName={(key) => (key === "google/gemma-4-e2b" ? "Gemma 4 E2B" : key)}
-      onOpenCitation={onOpenCitation}
-    />,
-  );
+const panel = (usableSourceCount = 3, onOpenCitation = vi.fn(), savedMessageIds: ReadonlySet<string> = new Set()) => (
+  <ChatPanel
+    className=""
+    notebookId="n1"
+    usableSourceCount={usableSourceCount}
+    modelName={(key) => (key === "google/gemma-4-e2b" ? "Gemma 4 E2B" : key)}
+    onOpenCitation={onOpenCitation}
+    savedMessageIds={savedMessageIds}
+  />
+);
+
+const renderPanel = (usableSourceCount = 3, onOpenCitation = vi.fn()) => render(panel(usableSourceCount, onOpenCitation));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,11 +78,21 @@ describe("ChatPanel", () => {
     expect(screen.getByText("Gemma 4 E2B · 1 citation · 6.2 s")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open passage 1" }));
     expect(onOpen).toHaveBeenCalledWith(citation(1));
-    expect(screen.getByRole("button", { name: "Save to note" })).toBeDisabled();
 
     scriptedAsk();
     fireEvent.click(screen.getByRole("button", { name: "What about Q5?" }));
     expect(api.askQuestion).toHaveBeenLastCalledWith("n1", "What about Q5?", expect.any(Function));
+  });
+
+  it("saves an answer to a note once (NTE-02)", async () => {
+    api.listChat.mockResolvedValue([question, answered]);
+    api.saveResponseToNote.mockResolvedValue({});
+    const { rerender } = render(panel());
+    fireEvent.click(await screen.findByRole("button", { name: "Save to note" }));
+    expect(api.saveResponseToNote).toHaveBeenCalledWith("a1");
+    // Status Saved datang dari daftar catatan milik layar notebook.
+    rerender(panel(3, vi.fn(), new Set(["a1"])));
+    expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
   });
 
   it("keeps events that arrive before the call returns", async () => {

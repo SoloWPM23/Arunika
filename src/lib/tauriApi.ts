@@ -133,6 +133,21 @@ export type chatCitation = {
   charEnd: number | null;
 };
 export type chatStatus = "streaming" | "complete" | "cancelled" | "failed" | "notFound";
+export type noteKind = "manual" | "savedResponse";
+
+/** Catatan (NTE-01, NTE-02). Saved response membawa salinan sitasi jawabannya. */
+export type note = {
+  id: string;
+  notebookId: string;
+  kind: noteKind;
+  title: string;
+  contentMarkdown: string;
+  originMessageId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  citations: chatCitation[];
+};
+
 export type chatMessage = {
   id: string;
   role: "user" | "assistant";
@@ -227,6 +242,15 @@ export const tauriApi = {
   saveChatConfig: (notebookId: string, config: chatConfig) =>
     invoke<chatConfig>("saveChatConfig", { notebookId, config }),
   /** Event dari Rust setiap kali sumber sebuah notebook berubah (status, progres, judul). */
+  listNotes: (notebookId: string) => invoke<note[]>("listNotes", { notebookId }),
+  createNote: (notebookId: string, title: string, content: string) =>
+    invoke<note>("createNote", { notebookId, title, content }),
+  updateNote: (noteId: string, title: string, content: string) => invoke<note>("updateNote", { noteId, title, content }),
+  deleteNote: (noteId: string) => invoke<void>("deleteNote", { noteId }),
+  saveResponseToNote: (messageId: string) => invoke<note>("saveResponseToNote", { messageId }),
+  convertNoteToSource: (noteId: string) => invoke<addResult>("convertNoteToSource", { noteId }),
+  onNotesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
+    listen<{ notebookId: string }>("notesChanged", (event) => handler(event.payload.notebookId)),
   onSourcesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
     listen<{ notebookId: string }>("sourcesChanged", (event) => handler(event.payload.notebookId)),
   /** File yang diseret ke jendela aplikasi (SRC-01). Event HTML drag tidak terpicu untuk file dari OS. */

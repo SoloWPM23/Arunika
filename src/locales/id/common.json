@@ -309,7 +309,6 @@
       "internal": "Jawaban tidak bisa diselesaikan."
     },
     "saveToNote": "Simpan ke catatan",
-    "saveToNoteLater": "Tersedia setelah fitur Catatan siap",
     "copy": "Salin",
     "copied": "Tersalin",
     "goodResponse": "Jawaban bagus",
@@ -322,7 +321,8 @@
     "clearBody": "Semua pertanyaan dan jawaban di notebook ini dihapus. Sumber dan catatan tetap ada.",
     "clear": "Hapus",
     "deletedTitle": "Sumber dihapus",
-    "deletedBody": "\"{{title}}\" sudah dihapus dari notebook ini. Passage yang dikutip tetap tersimpan bersama jawaban:"
+    "deletedBody": "\"{{title}}\" sudah dihapus dari notebook ini. Passage yang dikutip tetap tersimpan bersama jawaban:",
+    "savedToNote": "Tersimpan"
   },
   "configure": {
     "title": "Atur chat",
@@ -343,5 +343,28 @@
     "languageHelp": "Berlaku untuk chat, output Studio, dan Audio Overview. Kualitasnya bergantung pada model.",
     "languageEn": "English",
     "languageId": "Bahasa Indonesia"
+  },
+  "notes": {
+    "back": "Kembali ke Studio",
+    "kind": {
+      "manual": "Catatan tulisan",
+      "savedResponse": "Jawaban tersimpan"
+    },
+    "untitled": "Catatan tanpa judul",
+    "titleLabel": "Judul catatan",
+    "bodyLabel": "Catatan",
+    "bodyPlaceholder": "Tulis dalam Markdown",
+    "saving": "Menyimpan",
+    "saved": "Tersimpan",
+    "saveFailed": "Gagal menyimpan: {{error}}",
+    "readOnly": "Jawaban tersimpan berisi jawaban apa adanya, jadi tidak bisa diedit.",
+    "convert": "Jadikan sumber",
+    "converted": "Ditambahkan ke Sumber.",
+    "convertDuplicate": "Sudah ada di Sumber sebagai \"{{title}}\".",
+    "convertLimit": "Notebook ini sudah berisi 300 sumber.",
+    "delete": "Hapus catatan",
+    "deleteTitle": "Hapus catatan?",
+    "deleteBody": "\"{{title}}\" akan dihapus. Sumber yang dibuat dari catatan ini tetap ada di Sumber.",
+    "open": "Buka catatan {{title}}"
   }
 }

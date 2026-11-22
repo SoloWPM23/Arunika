@@ -8,7 +8,7 @@ import { LockedFeature } from "../../components/lockedFeature";
 import { Modal } from "../../components/modal";
 import { ModelPicker } from "../../components/modelPicker";
 import { StatusBadge } from "../../components/statusBadge";
-import { statusTone } from "../../lib/runtime";
+import { saveRuntimePatch, statusTone } from "../../lib/runtime";
 import { tauriApi, type runtimeOverview, type runtimeSettings } from "../../lib/tauriApi";
 import styles from "./modelsSettings.module.css";
 
@@ -52,7 +52,7 @@ export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = fals
   const save = async (patch: Partial<runtimeSettings>, base: runtimeOverview = runtime) => {
     setError(null);
     try {
-      const settings = await tauriApi.saveRuntimeSettings({ ...base.settings, ...patch }, false);
+      const settings = await saveRuntimePatch(base.settings, patch);
       onRuntimeChange({ ...base, settings });
     } catch (reason) {
       setError(t("settings.models.saveError", { error: String(reason) }));

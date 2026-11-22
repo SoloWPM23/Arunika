@@ -66,6 +66,8 @@ pub struct newSource<'a> {
     pub storedFileName: &'a str,
     pub byteSize: i64,
     pub contentHash: &'a str,
+    /// Catatan asal untuk sumber bertipe `note` (NTE-04).
+    pub originNoteId: Option<&'a str>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -156,8 +158,8 @@ pub fn insertSource(conn: &Connection, source: &newSource, now: i64) -> Result<i
     }
     conn.execute(
         "INSERT INTO sources (id, notebookId, kind, title, originalFileName, storedFileName, byteSize,
-                              contentHash, createdAt, updatedAt)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
+                              contentHash, originNoteId, createdAt, updatedAt)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)",
         params![
             source.id,
             source.notebookId,
@@ -167,6 +169,7 @@ pub fn insertSource(conn: &Connection, source: &newSource, now: i64) -> Result<i
             source.storedFileName,
             source.byteSize,
             source.contentHash,
+            source.originNoteId,
             now
         ],
     )?;
@@ -398,7 +401,7 @@ mod tests {
             originalFileName: Some("Paper.pdf"),
             storedFileName: "x.pdf",
             byteSize: 10,
-            contentHash: hash,
+            contentHash: hash,            originNoteId: None,
         }
     }
 

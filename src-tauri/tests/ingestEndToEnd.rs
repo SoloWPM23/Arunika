@@ -75,7 +75,7 @@ async fn ingestsEvalFixturesWithRealSidecarAndLmStudio() {
                 originalFileName: Some(&name),
                 storedFileName: &stored.storedFileName,
                 byteSize: stored.byteSize as i64,
-                contentHash: &stored.contentHash,
+                contentHash: &stored.contentHash,                originNoteId: None,
             },
             now(),
         )
