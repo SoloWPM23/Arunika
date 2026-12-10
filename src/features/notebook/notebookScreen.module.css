@@ -1,4 +1,4 @@
-/* Ukuran mengikuti layar 03 di Arunika.figcraft. */
+/* Gaya layout notebook tiga panel, tile Studio, dan header Notes. */
 .layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr) 360px;
@@ -7,12 +7,10 @@
   padding: var(--space-3);
 }
 
-/* Source viewer membuka panel kiri selebar 500px (layar 09). */
 .layoutViewer {
   grid-template-columns: 500px minmax(0, 1fr) 360px;
 }
 
-/* Editor catatan melebarkan panel Studio dengan ukuran yang sama dengan source viewer. */
 .layoutNote {
   grid-template-columns: 320px minmax(0, 1fr) 500px;
 }
@@ -100,7 +98,6 @@
   padding: 0 var(--space-4) var(--space-4);
 }
 
-/* Studio/Tile: 64px, padding 12 8 12 12, jarak baris 4. */
 .tile {
   display: flex;
   flex-direction: column;
@@ -117,6 +114,44 @@
 
 button.tile:disabled {
   cursor: not-allowed;
+}
+
+.tileWrap {
+  position: relative;
+}
+
+.tileMain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-2) var(--space-3) var(--space-3);
+  border: none;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tileMain:hover:not(:disabled) {
+  background: var(--bg-muted);
+}
+
+.tileMain:disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+
+.tileEdit {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-1);
+}
+
+.hidden {
+  display: none;
 }
 
 .tileTop {
@@ -145,7 +180,6 @@ button.tile:disabled {
   font: 600 14px/20px var(--font-family);
 }
 
-/* Kutipan tersimpan dari sumber yang sudah dihapus. */
 .excerpt {
   margin: var(--space-3) 0 0;
   padding: var(--space-3) var(--space-4);

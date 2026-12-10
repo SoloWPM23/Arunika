@@ -1,0 +1,35 @@
+/* Gaya isi Report. */
+.document {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: var(--text-primary);
+  font: var(--text-body-large);
+}
+
+.heading {
+  margin-top: var(--space-2);
+  font: 600 18px/26px var(--font-family);
+}
+
+.subheading {
+  font: 600 16px/24px var(--font-family);
+}
+
+.paragraph,
+.detail {
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding-left: var(--space-6);
+}
+
+.detail {
+  margin-top: var(--space-1);
+  color: var(--text-secondary);
+}

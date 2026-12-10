@@ -1,8 +1,10 @@
+// Tes splash screen.
 import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { startupProgress } from "../../lib/tauriApi";
 import { SplashScreen } from "./splashScreen";
 
+// Tiruan tauriApi untuk splash.
 const api = vi.hoisted(() => ({
   getUiSettings: vi.fn(),
   getStartupProgress: vi.fn(),
@@ -11,7 +13,9 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Pengirim progres startup, diisi saat tiruan onStartupProgress dipanggil.
 let push: (progress: startupProgress) => void = () => {};
+// Membuat progres startup contoh.
 const progress = (extra: Partial<startupProgress>): startupProgress => ({
   step: "checking",
   modelName: null,

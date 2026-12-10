@@ -1,3 +1,4 @@
+# Tes parser PDF, DOCX, HTML, EPUB, teks, dan Markdown.
 from pathlib import Path
 
 import pymupdf
@@ -8,11 +9,12 @@ from ebooklib import epub
 from arunikaSidecar.parsers import extractDocument
 from arunikaSidecar.rpcServer import rpcError
 
+# Folder fixture eval.
 evalFixtures = Path(__file__).parents[2] / "eval" / "fixtures"
 
 
+# Membuat PDF dua halaman dengan heading, isi, dan watermark vertikal.
 def makePdf(path: Path) -> None:
-    """PDF dua halaman: judul 20 pt, heading bagian 12 pt, isi 9 pt, dan watermark vertikal."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), "Local Models on Laptops", fontsize=20)
@@ -28,6 +30,7 @@ def makePdf(path: Path) -> None:
     doc.save(path)
 
 
+# PDF menyimpan heading dan halaman serta melewati teks miring.
 def testPdfKeepsHeadingsPagesAndSkipsRotatedText(tmp_path):
     path = tmp_path / "paper.pdf"
     makePdf(path)
@@ -42,6 +45,7 @@ def testPdfKeepsHeadingsPagesAndSkipsRotatedText(tmp_path):
     assert document.markdown[second["charStart"] :].startswith("## 2. Context length")
 
 
+# PDF hasil scan ditolak.
 def testScannedPdfIsUnsupported(tmp_path):
     path = tmp_path / "scan.pdf"
     doc = pymupdf.open()
@@ -56,6 +60,7 @@ def testScannedPdfIsUnsupported(tmp_path):
     assert "OCR" in raised.value.message
 
 
+# PDF rusak gagal di-parse.
 def testCorruptPdfFailsToParse(tmp_path):
     path = tmp_path / "broken.pdf"
     path.write_bytes(b"%PDF-1.7 not really a pdf")
@@ -64,6 +69,7 @@ def testCorruptPdfFailsToParse(tmp_path):
     assert raised.value.kind in ("parseFailed", "unsupportedContent")
 
 
+# Gaya DOCX dipetakan ke Markdown.
 def testDocxMapsStylesToMarkdown(tmp_path):
     path = tmp_path / "notes.docx"
     document = Document()
@@ -88,6 +94,7 @@ def testDocxMapsStylesToMarkdown(tmp_path):
     ]
 
 
+# HTML memakai isi utama dan membuang elemen antarmuka.
 def testHtmlUsesMainContentAndDropsChrome(tmp_path):
     path = tmp_path / "page.html"
     paragraph = "Random forests average many decision trees trained on bootstrap samples. " * 5
@@ -111,6 +118,7 @@ def testHtmlUsesMainContentAndDropsChrome(tmp_path):
         assert noise not in document.markdown
 
 
+# EPUB dibaca sesuai urutan spine.
 def testEpubReadsSpineInOrder(tmp_path):
     path = tmp_path / "book.epub"
     book = epub.EpubBook()
@@ -138,6 +146,7 @@ def testEpubReadsSpineInOrder(tmp_path):
     ]
 
 
+# Teks biasa dan Markdown.
 def testTextAndMarkdown(tmp_path):
     text = tmp_path / "plain.txt"
     text.write_bytes("Line one\r\ncontinues here.\r\n\r\nSecond   paragraph.".encode("cp1252"))
@@ -152,6 +161,7 @@ def testTextAndMarkdown(tmp_path):
     assert document.markdown == "# Title\n\nSome *text*.\n\n- a\n- b"
 
 
+# Sumber kosong ditolak.
 def testEmptySourceIsUnsupported(tmp_path):
     path = tmp_path / "empty.txt"
     path.write_text("   \n\n  ", encoding="utf-8")
@@ -160,6 +170,7 @@ def testEmptySourceIsUnsupported(tmp_path):
     assert raised.value.kind == "unsupportedContent"
 
 
+# Fixture eval mempertahankan struktur heading-nya.
 @pytest.mark.parametrize(
     ("name", "kind", "headings"),
     [

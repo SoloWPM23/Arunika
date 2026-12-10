@@ -1,8 +1,10 @@
+// Tes layar Home.
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { notebookSummary, runtimeOverview } from "../../lib/tauriApi";
 import { HomeScreen } from "./homeScreen";
 
+// Tiruan tauriApi untuk Home.
 const api = vi.hoisted(() => ({
   listNotebooks: vi.fn(),
   getLibraryStats: vi.fn(),
@@ -14,6 +16,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Membuat ringkasan notebook contoh.
 const notebook = (id: string, title: string, extra: Partial<notebookSummary> = {}): notebookSummary => ({
   id,
   title,

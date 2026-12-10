@@ -1,6 +1,4 @@
-// Panel chat notebook (layar 03): thread tersimpan (CHT-01), jawaban yang di-stream dengan indikator
-// Thinking (CHT-06), sitasi (CHT-07), Stop (CHT-08), aksi jawaban (CHT-09, CHT-10), pertanyaan
-// lanjutan (CHT-11), Configure chat (CHT-13), dan hapus riwayat (CHT-14).
+// Panel chat notebook: thread tersimpan, jawaban yang di-stream, sitasi, aksi jawaban, dan composer.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import logoUrl from "../../assets/arunikaLogo.svg";
@@ -12,27 +10,26 @@ import { AnswerText, answerParagraphs } from "./answerText";
 import { ConfigureChatDialog } from "./configureChatDialog";
 import styles from "./chatPanel.module.css";
 
+// Jawaban yang sedang di-stream.
 type liveAnswer = { messageId: string | null; reasoning: string; content: string };
 
 type chatPanelProps = {
-  /** Gaya panel (latar, border, radius) dari layar notebook. */
   className: string;
   notebookId: string;
-  /** Sumber yang dicentang dan siap dicari (CHT-02). */
   usableSourceCount: number;
   modelName: (modelId: string) => string;
   onOpenCitation: (citation: chatCitation) => void;
-  /** Jawaban yang sudah punya catatan Save to note (NTE-02). */
   savedMessageIds: ReadonlySet<string>;
 };
 
-/** Teks jawaban tanpa penanda sitasi, untuk Copy. */
+// Mengambil teks jawaban tanpa penanda sitasi untuk Copy.
 export function plainAnswer(content: string): string {
   return answerParagraphs(content)
     .map((segments) => segments.map((segment) => (segment.kind === "text" ? segment.text : "")).join(""))
     .join("\n\n");
 }
 
+// Panel chat notebook.
 export function ChatPanel({
   className,
   notebookId,
@@ -63,23 +60,23 @@ export function ChatPanel({
       .catch((reason) => setError(String(reason)));
   }, [notebookId]);
 
-  // Thread digulir ke bawah selama pengguna masih berada di dekat pesan terakhir.
   useEffect(() => {
     const thread = threadRef.current;
     if (thread && followRef.current) thread.scrollTop = thread.scrollHeight;
   }, [messages, live]);
 
+  // Mengikuti thread ke bawah hanya jika pengguna berada di dekat akhir.
   const onScroll = () => {
     const thread = threadRef.current;
     if (thread) followRef.current = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
   };
 
+  // Menerapkan event jawaban ke pesan dan jawaban yang sedang di-stream.
   const onEvent = useCallback((event: chatEvent) => {
     switch (event.kind) {
       case "started":
         setLive({ messageId: event.assistantMessage.id, reasoning: "", content: "" });
         setMessages((current) => {
-          // Regenerate memakai pesan user yang sudah ada; jawaban lama sudah dihapus di backend.
           const userIndex = current.findIndex((message) => message.id === event.userMessage.id);
           const base = userIndex >= 0 ? current.slice(0, userIndex + 1) : [...current, event.userMessage];
           return [...base, event.assistantMessage];
@@ -107,7 +104,7 @@ export function ChatPanel({
     }
   }, []);
 
-  // State stream disiapkan sebelum backend dipanggil, agar event yang datang cepat tidak tertimpa.
+  // Menyiapkan state stream lalu menjalankan permintaan jawaban.
   const run = async (start: () => Promise<unknown>) => {
     setError(null);
     setShowThinking(false);
@@ -122,6 +119,7 @@ export function ChatPanel({
     }
   };
 
+  // Mengirim pertanyaan jika ada sumber dan tidak ada jawaban yang berjalan.
   const ask = (text: string) => {
     const trimmed = text.trim();
     if (!trimmed || busy || usableSourceCount === 0) return;
@@ -129,18 +127,20 @@ export function ChatPanel({
     void run(() => tauriApi.askQuestion(notebookId, trimmed, onEvent));
   };
 
+  // Mengirim pertanyaan dari form.
   const submit = (event: FormEvent) => {
     event.preventDefault();
     ask(question);
   };
 
+  // Menyalin jawaban tanpa sitasi dan menampilkan tanda Copied sebentar.
   const copy = async (message: chatMessage) => {
     await navigator.clipboard.writeText(plainAnswer(message.content));
     setCopiedId(message.id);
     window.setTimeout(() => setCopiedId((current) => (current === message.id ? null : current)), 1500);
   };
 
-  // Status Saved datang dari daftar catatan lewat event notesChanged, bukan dari respons command ini.
+  // Menyimpan jawaban sebagai catatan.
   const saveToNote = async (message: chatMessage) => {
     setSavingId(message.id);
     try {
@@ -152,12 +152,14 @@ export function ChatPanel({
     }
   };
 
+  // Memberi atau membatalkan feedback jawaban.
   const rate = (message: chatMessage, value: 1 | -1) => {
     const feedback = message.feedback === value ? 0 : value;
     setMessages((current) => current.map((item) => (item.id === message.id ? { ...item, feedback } : item)));
     void tauriApi.setMessageFeedback(message.id, feedback).catch((reason) => setError(String(reason)));
   };
 
+  // Menghapus riwayat chat.
   const clearHistory = async () => {
     setClearing(false);
     try {
@@ -170,6 +172,7 @@ export function ChatPanel({
 
   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
 
+  // Menampilkan satu jawaban beserta status, aksi, dan saran pertanyaannya.
   const renderAssistant = (message: chatMessage) => {
     const streaming = message.status === "streaming";
     const isLast = message.id === lastAssistant?.id;

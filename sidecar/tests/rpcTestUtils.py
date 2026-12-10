@@ -1,13 +1,13 @@
-"""Utilitas bersama untuk tes JSON-RPC."""
+# Utilitas bersama untuk tes JSON-RPC.
 import asyncio
 import json
 
 from arunikaSidecar.rpcServer import readMessage
 
 
+# Memecah aliran byte berframing Content-Length menjadi daftar pesan.
 def collectMessages(data: bytes) -> list[dict]:
-    """Memecah aliran byte berframing Content-Length menjadi daftar pesan."""
-
+    # Membaca semua pesan dari byte yang sudah dimasukkan ke reader.
     async def decode() -> list[dict]:
         reader = asyncio.StreamReader()
         reader.feed_data(data)
@@ -20,5 +20,6 @@ def collectMessages(data: bytes) -> list[dict]:
     return asyncio.run(decode())
 
 
+# Mengelompokkan pesan berdasarkan id.
 def byId(messages: list[dict]) -> dict:
     return {message.get("id"): message for message in messages}

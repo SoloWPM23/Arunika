@@ -1,32 +1,30 @@
-//! Deteksi dan pemeriksaan server LM Studio (ONB-05, ONB-06a, ONB-07, SET-01).
-//! Daftar model dibaca dari `GET /api/v1/models`, karena hanya endpoint ini yang memuat
-//! `size_bytes` dan konfigurasi instance yang sedang dimuat (SRS bagian 4.1).
-
+//! Deteksi dan pemeriksaan server LM Studio beserta daftar modelnya.
 use crate::runtimeUrl::normalizeRuntimeUrl;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+/// URL LM Studio bawaan.
 pub const defaultLmStudioUrl: &str = "http://localhost:1234";
+/// Batas waktu pemeriksaan server.
 const probeTimeout: Duration = Duration::from_secs(3);
 
+/// Model LLM atau embedding dari LM Studio.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct runtimeModel {
     pub key: String,
     pub displayName: String,
-    /// `llm` atau `embedding`.
     pub kind: String,
     pub sizeBytes: u64,
     pub maxContextLength: u64,
-    /// Context length instance yang sedang dimuat; None jika model belum dimuat.
     pub loadedContextLength: Option<u64>,
-    /// Jumlah permintaan paralel instance yang sedang dimuat (`config.parallel`), untuk aiGate.
     pub loadedParallel: Option<u64>,
     pub quantization: Option<String>,
     pub paramsString: Option<String>,
 }
 
+/// Status hasil pemeriksaan server.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum probeStatus {
     connected,
@@ -34,6 +32,7 @@ pub enum probeStatus {
     error,
 }
 
+/// Hasil pemeriksaan satu URL runtime.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct probeResult {
     pub baseUrl: String,
@@ -42,12 +41,14 @@ pub struct probeResult {
     pub models: Vec<runtimeModel>,
 }
 
+/// Respons daftar model LM Studio.
 #[derive(Deserialize)]
 struct modelsResponse {
     models: Vec<rawModel>,
 }
 
 #[derive(Deserialize)]
+/// Model di respons LM Studio.
 struct rawModel {
     key: String,
     #[serde(rename = "type")]
@@ -62,22 +63,25 @@ struct rawModel {
 }
 
 #[derive(Deserialize)]
+/// Instance di respons LM Studio.
 struct rawInstance {
     config: Option<rawInstanceConfig>,
 }
 
 #[derive(Deserialize)]
+/// Konfigurasi instance di respons LM Studio.
 struct rawInstanceConfig {
     context_length: Option<u64>,
     parallel: Option<u64>,
 }
 
 #[derive(Deserialize)]
+/// Kuantisasi di respons LM Studio.
 struct rawQuantization {
     name: Option<String>,
 }
 
-/// Mengurai respons `/api/v1/models`. Hanya tipe `llm` dan `embedding` yang dipakai (ONB-07).
+/// Mengurai daftar model dan hanya menyimpan tipe llm dan embedding.
 pub fn parseModels(body: &str) -> Result<Vec<runtimeModel>, String> {
     let parsed: modelsResponse =
         serde_json::from_str(body).map_err(|error| format!("unexpected response from LM Studio: {error}"))?;
@@ -102,8 +106,7 @@ pub fn parseModels(body: &str) -> Result<Vec<runtimeModel>, String> {
         .collect())
 }
 
-/// Memeriksa satu base URL. Server yang tidak menjawab dianggap Not found;
-/// server yang menjawab dengan respons tidak terduga dianggap Error (ONB-05).
+/// Memeriksa satu URL: tidak menjawab berarti notFound, respons tidak terduga berarti error.
 pub async fn probe(baseUrl: &str) -> probeResult {
     let result = |status, message: Option<String>, models| probeResult {
         baseUrl: baseUrl.to_string(),
@@ -111,7 +114,6 @@ pub async fn probe(baseUrl: &str) -> probeResult {
         message,
         models,
     };
-    // Proxy sistem dimatikan: koneksi hanya boleh langsung ke URL runtime (NFR-SEC-01).
     let client = match reqwest::Client::builder().timeout(probeTimeout).no_proxy().build() {
         Ok(client) => client,
         Err(error) => return result(probeStatus::error, Some(error.to_string()), Vec::new()),
@@ -133,16 +135,15 @@ pub async fn probe(baseUrl: &str) -> probeResult {
     }
 }
 
-/// Lokasi config server LM Studio. File ini internal milik LM Studio dan bisa berubah format.
+/// Path config server LM Studio.
 pub fn lmStudioConfigPath() -> Option<PathBuf> {
     Some(dirs::home_dir()?.join(".lmstudio").join(".internal").join("http-server-config.json"))
 }
 
-/// URL dari config LM Studio, atau None jika file tidak ada, rusak, atau formatnya berubah.
+/// Mengambil URL dari config LM Studio, atau None jika tidak terbaca.
 pub fn urlFromLmStudioConfig(path: &Path) -> Option<String> {
     let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
     let port = config.get("port")?.as_u64().filter(|port| (1..=65535).contains(port))?;
-    // 0.0.0.0 berarti server mendengar di semua interface, termasuk localhost.
     let host = match config.get("networkInterface").and_then(|value| value.as_str()) {
         None | Some("") | Some("0.0.0.0") => "localhost",
         Some(interface) => interface,
@@ -150,7 +151,7 @@ pub fn urlFromLmStudioConfig(path: &Path) -> Option<String> {
     normalizeRuntimeUrl(&format!("http://{host}:{port}")).ok()
 }
 
-/// Urutan URL yang dicoba (ONB-06a): URL tersimpan, config LM Studio, lalu port bawaan.
+/// Menyusun URL kandidat: tersimpan, config LM Studio, lalu bawaan, tanpa duplikat.
 pub fn candidateUrls(saved: Option<&str>, lmStudioConfig: Option<&Path>) -> Vec<String> {
     let mut urls = Vec::new();
     let fromConfig = lmStudioConfig.and_then(urlFromLmStudioConfig);
@@ -162,8 +163,7 @@ pub fn candidateUrls(saved: Option<&str>, lmStudioConfig: Option<&Path>) -> Vec<
     urls
 }
 
-/// Mengembalikan kandidat pertama yang Connected. Jika tidak ada, hasil kandidat pertama
-/// dikembalikan agar UI menampilkan URL yang paling diharapkan.
+/// Mengembalikan kandidat pertama yang tersambung, atau hasil kandidat pertama.
 pub async fn detect<F, Fut>(candidates: &[String], probeUrl: F) -> probeResult
 where
     F: Fn(String) -> Fut,
@@ -189,8 +189,10 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    /// Respons daftar model LM Studio untuk tes.
     const fixture: &str = include_str!("../tests/fixtures/lmStudioModels.json");
 
+    /// Respons daftar model tercatat diurai.
     #[test]
     fn parsesRecordedModelsResponse() {
         let models = parseModels(fixture).unwrap();
@@ -207,6 +209,7 @@ mod tests {
         assert_eq!(embedding.maxContextLength, 2048);
     }
 
+    /// Tipe model lain diabaikan dan JSON tak terduga ditolak.
     #[test]
     fn ignoresOtherModelTypesAndRejectsUnexpectedJson() {
         let body = r#"{"models":[{"key":"a","type":"vlm"},{"key":"b","type":"llm"}]}"#;
@@ -216,7 +219,7 @@ mod tests {
         assert!(parseModels(r#"{"data":[]}"#).is_err());
     }
 
-    /// Server HTTP satu kali pakai yang menjawab dengan status dan body tertentu.
+    /// Menjalankan server HTTP sekali pakai dengan status dan body tertentu.
     fn serveOnce(status: &str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
@@ -234,6 +237,7 @@ mod tests {
         url
     }
 
+    /// Pemeriksaan melaporkan connected beserta modelnya.
     #[tokio::test]
     async fn probeReportsConnectedWithModels() {
         let url = serveOnce("200 OK", fixture);
@@ -242,12 +246,14 @@ mod tests {
         assert_eq!(result.models.len(), 4);
     }
 
+    /// Pemeriksaan melaporkan error untuk respons buruk.
     #[tokio::test]
     async fn probeReportsErrorForBadResponses() {
         assert_eq!(probe(&serveOnce("500 Internal Server Error", "{}")).await.status, probeStatus::error);
         assert_eq!(probe(&serveOnce("200 OK", "not json")).await.status, probeStatus::error);
     }
 
+    /// Pemeriksaan melaporkan notFound jika tidak ada server.
     #[tokio::test]
     async fn probeReportsNotFoundWhenNothingListens() {
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
@@ -256,6 +262,7 @@ mod tests {
         assert!(result.message.is_some());
     }
 
+    /// Config LM Studio dibaca dan file rusak ditoleransi.
     #[test]
     fn readsLmStudioConfigAndToleratesBrokenFiles() {
         let dir = tempfile::tempdir().unwrap();
@@ -271,6 +278,7 @@ mod tests {
         assert_eq!(urlFromLmStudioConfig(&dir.path().join("missing.json")), None);
     }
 
+    /// Urutan kandidat benar dan tanpa duplikat.
     #[test]
     fn candidatesFollowOnb06aOrderWithoutDuplicates() {
         let dir = tempfile::tempdir().unwrap();
@@ -283,6 +291,7 @@ mod tests {
         assert_eq!(candidateUrls(Some("http://localhost:1234"), None), ["http://localhost:1234"]);
     }
 
+    /// Deteksi memilih kandidat pertama yang tersambung.
     #[tokio::test]
     async fn detectPrefersFirstConnectedCandidate() {
         let candidates = vec!["http://a".to_string(), "http://b".to_string(), "http://c".to_string()];

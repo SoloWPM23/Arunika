@@ -1,6 +1,7 @@
 // Data chat untuk tes komponen chat.
 import type { chatCitation, chatMessage } from "../../lib/tauriApi";
 
+// Membuat sitasi contoh.
 export const citation = (number: number, extra: Partial<chatCitation> = {}): chatCitation => ({
   number,
   chunkId: number,
@@ -12,6 +13,7 @@ export const citation = (number: number, extra: Partial<chatCitation> = {}): cha
   ...extra,
 });
 
+// Membuat pesan chat contoh.
 export const message = (id: string, extra: Partial<chatMessage> = {}): chatMessage => ({
   id,
   role: "assistant",

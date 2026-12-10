@@ -1,22 +1,26 @@
-//! Migrasi skema berbasis PRAGMA user_version (Schema.md bagian 6).
-
+//! Migrasi skema database berbasis PRAGMA user_version dengan backup sebelum migrasi.
 use super::dbError;
 use rusqlite::{params, Connection};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// SQL migrasi berurutan.
 pub const migrations: &[&str] = &[include_str!("migrations/0001initialSchema.sql")];
 
+/// Jumlah backup yang disimpan.
 const backupsKept: usize = 3;
 
+/// Membaca versi skema database.
 pub fn schemaVersion(conn: &Connection) -> Result<i64, dbError> {
     Ok(conn.query_row("PRAGMA user_version", [], |row| row.get(0))?)
 }
 
+/// Menjalankan semua migrasi aplikasi.
 pub fn migrate(conn: &mut Connection, backupDir: &Path, now: i64) -> Result<i64, dbError> {
     migrateWith(conn, migrations, backupDir, now)
 }
 
+/// Menjalankan migrasi yang belum diterapkan, dengan backup jika database sudah berisi.
 pub fn migrateWith(
     conn: &mut Connection,
     steps: &[&str],
@@ -34,7 +38,6 @@ pub fn migrateWith(
         return Ok(current);
     }
     if current > 0 {
-        // Database yang sudah berisi dicadangkan sebelum diubah (NFR-REL-05).
         backupDatabase(conn, backupDir, current, now)?;
         pruneBackups(backupDir, backupsKept)?;
     }
@@ -47,6 +50,7 @@ pub fn migrateWith(
     Ok(latest)
 }
 
+/// Membuat backup database dengan VACUUM INTO.
 pub fn backupDatabase(
     conn: &Connection,
     backupDir: &Path,
@@ -55,17 +59,18 @@ pub fn backupDatabase(
 ) -> Result<PathBuf, dbError> {
     fs::create_dir_all(backupDir)?;
     let target = backupDir.join(format!("arunika-{version}-{now}.db"));
-    // VACUUM INTO menghasilkan salinan yang konsisten walaupun mode WAL aktif.
     conn.execute("VACUUM INTO ?1", params![target.to_string_lossy().into_owned()])?;
     Ok(target)
 }
 
+/// Mengambil timestamp dari nama file backup.
 fn backupTimestamp(path: &Path) -> Option<i64> {
     let name = path.file_name()?.to_str()?;
     let stem = name.strip_prefix("arunika-")?.strip_suffix(".db")?;
     stem.rsplit('-').next()?.parse().ok()
 }
 
+/// Menghapus backup lama dan menyisakan yang terbaru.
 pub fn pruneBackups(backupDir: &Path, keep: usize) -> Result<(), dbError> {
     let mut backups: Vec<(i64, PathBuf)> = fs::read_dir(backupDir)?
         .filter_map(|entry| entry.ok().map(|e| e.path()))
@@ -83,6 +88,7 @@ mod tests {
     use super::*;
     use crate::db::connection::openDatabase;
 
+    /// Tabel yang harus ada setelah migrasi.
     const expectedTables: [&str; 17] = [
         "chatMessages", "chunks", "flashcardStates", "jobs", "messageCitations",
         "noteCitations", "notebooks", "notes", "quizAnswers", "quizAttempts", "settings",
@@ -90,6 +96,7 @@ mod tests {
         "studioPresets",
     ];
 
+    /// Mengambil nama tabel database.
     fn tableNames(conn: &Connection) -> Vec<String> {
         let mut statement = conn
             .prepare(
@@ -100,6 +107,7 @@ mod tests {
         statement.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
     }
 
+    /// Mengambil nama file backup.
     fn backupFiles(dir: &Path) -> Vec<String> {
         let Ok(entries) = fs::read_dir(dir) else { return Vec::new() };
         let mut names: Vec<String> = entries
@@ -109,6 +117,7 @@ mod tests {
         names
     }
 
+    /// Database baru dimigrasi ke versi terbaru tanpa backup.
     #[test]
     fn freshDatabaseMigratesToLatestWithoutBackup() {
         let dir = tempfile::tempdir().unwrap();
@@ -120,6 +129,7 @@ mod tests {
         assert!(backupFiles(&backups).is_empty());
     }
 
+    /// Migrasi ulang tidak mengubah apa pun.
     #[test]
     fn migratingAgainIsNoOp() {
         let dir = tempfile::tempdir().unwrap();
@@ -130,6 +140,7 @@ mod tests {
         assert!(backupFiles(&backups).is_empty());
     }
 
+    /// Migrasi tertunda membuat backup lebih dulu.
     #[test]
     fn pendingMigrationBacksUpFirst() {
         let dir = tempfile::tempdir().unwrap();
@@ -144,6 +155,7 @@ mod tests {
         assert_eq!(tableNames(&backup), vec!["first".to_string()]);
     }
 
+    /// Migrasi gagal di-rollback.
     #[test]
     fn failedMigrationRollsBack() {
         let dir = tempfile::tempdir().unwrap();
@@ -155,6 +167,7 @@ mod tests {
         assert_eq!(tableNames(&conn), vec!["first".to_string()]);
     }
 
+    /// Database yang lebih baru dari aplikasi ditolak.
     #[test]
     fn newerDatabaseIsRejected() {
         let dir = tempfile::tempdir().unwrap();
@@ -164,6 +177,7 @@ mod tests {
         assert!(matches!(outcome, Err(dbError::migration(_))));
     }
 
+    /// Pembersihan backup menyisakan yang terbaru.
     #[test]
     fn pruneKeepsNewestBackupsOnly() {
         let dir = tempfile::tempdir().unwrap();

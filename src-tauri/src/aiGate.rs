@@ -1,14 +1,9 @@
-//! Pengatur akses ke runtime model (Architecture.md bagian 6, JOB-02, JOB-03).
-//!
-//! - Jumlah slot sama dengan `parallel` instance chat model (1 jika tidak diketahui).
-//! - Langkah job selalu memakai satu slot, dan hanya satu langkah job yang boleh berjalan.
-//! - Chat didahulukan: langkah job berikutnya menunggu selama ada chat yang antri. Jika slot
-//!   cukup (>= 2), chat langsung berjalan bersamaan dengan langkah job.
-
+//! Pengatur slot runtime model antara chat dan langkah job, dengan chat didahulukan.
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Notify;
 
+/// Jumlah slot terpakai, chat yang menunggu, dan status langkah job.
 #[derive(Default)]
 struct gateState {
     inUse: usize,
@@ -16,19 +11,21 @@ struct gateState {
     jobRunning: bool,
 }
 
+/// Gerbang akses runtime model dengan jumlah slot yang bisa diubah.
 pub struct aiGate {
     slots: AtomicUsize,
     state: Mutex<gateState>,
     changed: Notify,
 }
 
-/// Slot yang sedang dipakai. Dilepas otomatis saat di-drop.
+/// Izin satu slot yang dilepas saat di-drop.
 pub struct gatePermit {
     gate: Arc<aiGate>,
     isJob: bool,
 }
 
 impl Drop for gatePermit {
+    /// Melepas slot dan membangunkan yang menunggu.
     fn drop(&mut self) {
         {
             let mut state = self.gate.lock();
@@ -42,30 +39,33 @@ impl Drop for gatePermit {
 }
 
 impl aiGate {
+    /// Membuat gerbang dengan minimal satu slot.
     pub fn new(slots: usize) -> Arc<Self> {
         Arc::new(Self { slots: AtomicUsize::new(slots.max(1)), state: Mutex::new(gateState::default()), changed: Notify::new() })
     }
 
+    /// Mengunci state gerbang, termasuk setelah poisoned.
     fn lock(&self) -> std::sync::MutexGuard<'_, gateState> {
         self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Mengembalikan jumlah slot saat ini.
     pub fn slots(&self) -> usize {
         self.slots.load(Ordering::SeqCst)
     }
 
-    /// Dipanggil saat chat model atau instance-nya berubah.
+    /// Mengubah jumlah slot dan membangunkan yang menunggu.
     pub fn setSlots(&self, slots: usize) {
         self.slots.store(slots.max(1), Ordering::SeqCst);
         self.changed.notify_waiters();
     }
 
+    /// Menunggu slot: job hanya satu sekaligus dan mengalah jika ada chat yang menunggu.
     async fn acquire(self: &Arc<Self>, isJob: bool) -> gatePermit {
         if !isJob {
             self.lock().chatWaiting += 1;
         }
         loop {
-            // `enable` sebelum memeriksa kondisi, agar notifikasi di antara keduanya tidak hilang.
             let notified = self.changed.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
@@ -87,10 +87,12 @@ impl aiGate {
         }
     }
 
+    /// Mengambil slot untuk langkah job.
     pub async fn acquireJob(self: &Arc<Self>) -> gatePermit {
         self.acquire(true).await
     }
 
+    /// Mengambil slot untuk chat.
     pub async fn acquireChat(self: &Arc<Self>) -> gatePermit {
         self.acquire(false).await
     }
@@ -102,8 +104,10 @@ mod tests {
     use std::time::Duration;
     use tokio::time::timeout;
 
+    /// Batas waktu singkat untuk memastikan sesuatu masih menunggu.
     const short: Duration = Duration::from_millis(50);
 
+    /// Hanya satu langkah job berjalan walau slot masih tersisa.
     #[tokio::test]
     async fn onlyOneJobStepAtATimeEvenWithSpareSlots() {
         let gate = aiGate::new(4);
@@ -113,6 +117,7 @@ mod tests {
         assert!(timeout(short, gate.acquireJob()).await.is_ok());
     }
 
+    /// Chat berjalan bersamaan dengan job jika ada dua slot.
     #[tokio::test]
     async fn chatRunsAlongsideAJobWhenThereAreTwoSlots() {
         let gate = aiGate::new(2);
@@ -120,6 +125,7 @@ mod tests {
         assert!(timeout(short, gate.acquireChat()).await.is_ok());
     }
 
+    /// Dengan satu slot, chat menunggu langkah job lalu didahulukan dari job berikutnya.
     #[tokio::test]
     async fn withOneSlotChatWaitsForTheStepThenGoesFirst() {
         let gate = aiGate::new(1);
@@ -143,6 +149,7 @@ mod tests {
         assert!(timeout(Duration::from_secs(1), nextJob).await.is_ok());
     }
 
+    /// Penambahan slot membangunkan yang sedang menunggu.
     #[tokio::test]
     async fn slotsCanGrowWhileWaiting() {
         let gate = aiGate::new(1);

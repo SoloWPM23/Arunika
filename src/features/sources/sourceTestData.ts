@@ -1,6 +1,7 @@
 // Data sumber untuk tes komponen sumber.
 import type { sourceDetail, sourceSummary } from "../../lib/tauriApi";
 
+// Membuat ringkasan sumber contoh.
 export const source = (id: string, extra: Partial<sourceSummary> = {}): sourceSummary => ({
   id,
   notebookId: "n1",
@@ -21,6 +22,7 @@ export const source = (id: string, extra: Partial<sourceSummary> = {}): sourceSu
   ...extra,
 });
 
+// Membuat detail sumber contoh.
 export const detail = (extra: Partial<sourceDetail> = {}): sourceDetail => ({
   ...source("s1", { title: "Survey.pdf" }),
   guideSummary: "A survey of retrieval-augmented generation.",

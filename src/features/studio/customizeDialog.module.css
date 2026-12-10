@@ -1,0 +1,48 @@
+/* Gaya kartu template di dialog Customize Studio. */
+.formats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.format,
+.formatActive {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 72px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.formatActive {
+  border: 2px solid var(--accent-default);
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  background: var(--accent-subtle);
+}
+
+.format:focus-within,
+.formatActive:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.hiddenRadio {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.formatLocked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  color: var(--text-tertiary);
+}

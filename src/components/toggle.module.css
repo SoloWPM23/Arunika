@@ -1,5 +1,4 @@
-/* Toggle/On dan Toggle/Off: 36x20, radius penuh, padding 2, knob 16. Border Off ada di dalam ukuran
-   (strokes included), jadi dibuat dengan inset shadow agar posisi knob sama dengan desain (x 3 dan 18). */
+/* Gaya switch on dan off. */
 .on,
 .off {
   position: relative;

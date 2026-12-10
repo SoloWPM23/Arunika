@@ -1,14 +1,15 @@
-// Format angka dan waktu untuk teks UI, mengikuti bahasa UI yang aktif.
-
+// Format angka dan waktu untuk teks UI sesuai bahasa aktif.
+// Satu hari dalam milidetik.
 const dayMs = 24 * 60 * 60 * 1000;
 
+// Mengembalikan awal hari dari timestamp.
 function startOfDay(timestamp: number): number {
   const date = new Date(timestamp);
   date.setHours(0, 0, 0, 0);
   return date.getTime();
 }
 
-/** Waktu relatif berbasis hari kalender: "today", "yesterday", "3 days ago", "last week". */
+// Memformat waktu relatif berdasarkan hari kalender.
 export function formatRelativeDay(timestamp: number, now: number, language: string): string {
   const days = Math.round((startOfDay(now) - startOfDay(timestamp)) / dayMs);
   const formatter = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
@@ -18,7 +19,7 @@ export function formatRelativeDay(timestamp: number, now: number, language: stri
   return formatter.format(-Math.floor(days / 365), "year");
 }
 
-/** Ukuran berkas dalam satuan desimal (1 GB = 10^9 byte), satu angka di belakang koma. */
+// Memformat ukuran file dalam satuan desimal dengan satu angka di belakang koma.
 export function formatBytes(bytes: number, language: string): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let value = bytes;

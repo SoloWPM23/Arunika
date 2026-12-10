@@ -1,21 +1,25 @@
-// Penampil teks hasil ekstraksi untuk source viewer (SRC-13, SRC-14).
-// Markdown dirender per blok tanpa HTML mentah (Architecture.md bagian 10), dengan offset karakter
-// yang dipertahankan sehingga passage sitasi bisa disorot persis dan digulir ke tampilan.
+// Penampil teks hasil ekstraksi dengan sorotan passage yang dikutip.
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import styles from "./markdownView.module.css";
 
+// Rentang karakter di teks sumber.
 export type textRange = { charStart: number; charEnd: number };
 
+// Jenis blok Markdown.
 export type blockKind = "heading" | "paragraph" | "listItem" | "code" | "tableRow";
 
-/** `start` dan `end` menunjuk teks yang ditampilkan, tanpa penanda Markdown seperti "## " atau "- ". */
+// Blok Markdown dengan offset teks yang ditampilkan, tanpa penanda Markdown.
 export type markdownBlock = { kind: blockKind; level: number; start: number; end: number };
 
+// Pola awalan heading.
 const headingPattern = /^(#{1,6})[ \t]+/;
+// Pola awalan item daftar.
 const listPattern = /^(?:[-*+]|\d+[.)])[ \t]+/;
 
+// Memecah Markdown menjadi blok beserta offset teks yang ditampilkan.
 export function markdownBlocks(markdown: string): markdownBlock[] {
   const blocks: markdownBlock[] = [];
+  // Menambahkan satu blok dari rentang teks mentah.
   const push = (from: number, to: number) => {
     const raw = markdown.slice(from, to);
     const text = raw.trim();
@@ -45,9 +49,11 @@ export function markdownBlocks(markdown: string): markdownBlock[] {
   return blocks;
 }
 
+// Memeriksa apakah blok beririsan dengan rentang.
 const overlaps = (block: markdownBlock, range?: textRange) =>
   !!range && range.charStart < block.end && range.charEnd > block.start;
 
+// Kelas CSS untuk setiap jenis blok.
 const classFor: Record<blockKind, string> = {
   heading: styles.heading,
   paragraph: styles.paragraph,
@@ -56,9 +62,10 @@ const classFor: Record<blockKind, string> = {
   tableRow: styles.tableRow,
 };
 
-/** `citedLabel` tampil di atas blok pertama yang dikutip, misalnya nomor sitasi (layar 09). */
+// Properti penampil; citedLabel tampil di atas blok pertama yang dikutip.
 type markdownViewProps = { markdown: string; highlight?: textRange; citedLabel?: ReactNode };
 
+// Menampilkan blok Markdown, menyorot rentang yang dikutip, dan menggulir ke sana.
 export function MarkdownView({ markdown, highlight, citedLabel }: markdownViewProps) {
   const blocks = useMemo(() => markdownBlocks(markdown), [markdown]);
   const firstCited = blocks.findIndex((block) => overlaps(block, highlight));

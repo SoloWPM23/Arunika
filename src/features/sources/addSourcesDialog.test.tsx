@@ -1,7 +1,9 @@
+// Tes dialog Add sources.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddSourcesDialog } from "./addSourcesDialog";
 
+// Tiruan tauriApi untuk dialog Add sources.
 const api = vi.hoisted(() => ({
   getSourceCapacity: vi.fn(),
   pickSourceFiles: vi.fn(),
@@ -11,6 +13,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Pemicu drop file, diisi saat tiruan onFileDrop dipanggil.
 let dropFiles: (paths: string[]) => void = () => {};
 
 beforeEach(() => {

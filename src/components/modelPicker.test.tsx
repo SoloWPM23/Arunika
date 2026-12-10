@@ -1,8 +1,10 @@
+// Tes komponen ModelPicker.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { runtimeModel } from "../lib/tauriApi";
 import { ModelPicker } from "./modelPicker";
 
+// Membuat model LLM contoh.
 const model = (key: string, extra: Partial<runtimeModel> = {}): runtimeModel => ({
   key,
   displayName: key,
@@ -18,6 +20,7 @@ const model = (key: string, extra: Partial<runtimeModel> = {}): runtimeModel => 
   ...extra,
 });
 
+// Dua model contoh dengan penanda berbeda.
 const models = [
   model("google/gemma-4-e2b", { displayName: "Gemma 4 E2B", fit: "fits", tested: true, loadedContextLength: 131072 }),
   model("meta-llama-3.1-8b-instruct", { displayName: "Llama 3.1 8B", fit: "tight", sizeBytes: 5_732_992_352 }),

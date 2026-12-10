@@ -1,5 +1,4 @@
-// Onboarding (layar 01): langkah 1 memilih folder penyimpanan (ONB-01 sampai ONB-03),
-// langkah 2 menghubungkan model lokal (ONB-04 sampai ONB-08), langkah 3 menambah sumber pertama (ONB-09).
+// Layar onboarding tiga langkah: folder data, model, dan sumber pertama.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import logoUrl from "../../assets/arunikaLogo.svg";
@@ -14,10 +13,10 @@ import { SourcesStep } from "./sourcesStep";
 type onboardingProps = {
   status: appStatus;
   onConfigured: (status: appStatus) => void;
-  /** Notebook pertama jika dibuat di langkah 3, atau null jika langkah 3 dilewati. */
   onFinished: (notebook: notebookSummary | null) => void;
 };
 
+// Langkah onboarding pertama: memilih folder data.
 function StorageStep({ status, onConfigured }: Omit<onboardingProps, "onFinished">) {
   const { t } = useTranslation();
   const [dataDir, setDataDir] = useState(status.dataDir ?? status.defaultDataDir ?? "");
@@ -30,11 +29,13 @@ function StorageStep({ status, onConfigured }: Omit<onboardingProps, "onFinished
     tauriApi.checkOneDrive(dataDir).then(setInsideOneDrive).catch(() => setInsideOneDrive(false));
   }, [dataDir]);
 
+  // Membuka dialog pemilih folder data.
   const browse = async () => {
     const picked = await tauriApi.pickDataDir();
     if (picked) setDataDir(picked);
   };
 
+  // Mengonfigurasi folder data terpilih.
   const confirm = async () => {
     setBusy(true);
     setError(null);
@@ -85,12 +86,13 @@ function StorageStep({ status, onConfigured }: Omit<onboardingProps, "onFinished
   );
 }
 
+// Layar onboarding dengan penanda langkah.
 export function OnboardingScreen({ status, onConfigured, onFinished }: onboardingProps) {
   const { t } = useTranslation();
-  // Folder data yang sudah dikonfigurasi berarti langkah 1 selesai.
   const [step, setStep] = useState(status.configured ? 2 : 1);
   const steps = [t("onboarding.stepStorage"), t("onboarding.stepModel"), t("onboarding.stepSources")];
 
+  // Memilih gaya penanda langkah: selesai, aktif, atau berikutnya.
   const indicator = (number: number) =>
     number < step ? styles.indicatorDone : number === step ? styles.indicatorCurrent : styles.indicatorNext;
 

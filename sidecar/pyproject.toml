@@ -20,7 +20,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "N"]
-# Pengecualian lowerCamelCase sesuai Architecture.md bagian 11
+# Pengecualian aturan penamaan untuk lowerCamelCase.
 ignore = ["N801", "N802", "N803", "N806", "N815", "N816", "N999"]
 
 [tool.pytest.ini_options]

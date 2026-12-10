@@ -1,6 +1,4 @@
-// Pemilih model (komponen ModelPicker dan Select di Arunika.figcraft) dengan daftar popup.
-// Setiap model menampilkan ukuran, kuantisasi, penanda Fits/Tight/Too large (SET-05),
-// dan label "Tested with Arunika" (SET-05a).
+// Pemilih model dengan daftar popup, penanda kecocokan memori, dan navigasi keyboard.
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
@@ -9,6 +7,7 @@ import { Icon } from "./icon";
 import { StatusBadge, type badgeTone } from "./statusBadge";
 import styles from "./modelPicker.module.css";
 
+// Warna badge untuk setiap penanda kecocokan.
 const fitTone: Record<modelFit, badgeTone> = { fits: "success", tight: "warning", tooLarge: "danger" };
 
 type modelPickerProps = {
@@ -17,14 +16,13 @@ type modelPickerProps = {
   value: string | null;
   onChange: (key: string) => void;
   disabled?: boolean;
-  /** `pill` untuk AppBar dan Settings, `field` untuk onboarding (lebar penuh dengan ikon). */
   variant?: "pill" | "field";
   icon?: string;
-  /** Label runtime di samping nama model, misalnya "LM Studio". */
   runtimeLabel?: string;
   connected?: boolean;
 };
 
+// Pemilih model berbentuk pill atau field.
 export function ModelPicker({
   label,
   models,
@@ -47,6 +45,7 @@ export function ModelPicker({
   useEffect(() => {
     if (!open) return;
     listRef.current?.focus();
+    // Menutup daftar saat klik di luar pemilih.
     const close = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
@@ -54,17 +53,20 @@ export function ModelPicker({
     return () => window.removeEventListener("mousedown", close);
   }, [open]);
 
+  // Membuka daftar dengan model terpilih sebagai pilihan aktif.
   const show = () => {
     if (disabled || models.length === 0) return;
     setActive(Math.max(0, models.findIndex((model) => model.key === value)));
     setOpen(true);
   };
 
+  // Menutup daftar dan melaporkan model baru jika berbeda.
   const choose = (key: string) => {
     setOpen(false);
     if (key !== value) onChange(key);
   };
 
+  // Membuka daftar dengan panah atas atau bawah.
   const onTriggerKey = (event: KeyboardEvent) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -72,6 +74,7 @@ export function ModelPicker({
     }
   };
 
+  // Navigasi daftar dengan panah, Enter, spasi, Escape, dan Tab.
   const onListKey = (event: KeyboardEvent) => {
     if (event.key === "ArrowDown") setActive((index) => Math.min(models.length - 1, index + 1));
     else if (event.key === "ArrowUp") setActive((index) => Math.max(0, index - 1));
@@ -81,6 +84,7 @@ export function ModelPicker({
     event.preventDefault();
   };
 
+  // Menyusun keterangan ukuran dan kuantisasi model.
   const meta = (model: runtimeModel) =>
     model.quantization
       ? t("runtime.modelMeta", { size: formatBytes(model.sizeBytes, i18n.language), quantization: model.quantization })

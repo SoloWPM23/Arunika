@@ -1,4 +1,4 @@
-/* Badge/Status: tinggi 24px, padding 8 kiri dan 12 kanan, titik 8px. */
+/* Gaya badge status. */
 .badge {
   display: inline-flex;
   flex-shrink: 0;

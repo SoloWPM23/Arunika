@@ -1,9 +1,9 @@
-//! Tes integrasi terhadap LM Studio yang sedang berjalan. Jalankan dengan `cargo test -- --ignored`.
-
+//! Tes integrasi deteksi LM Studio yang sedang berjalan.
 #![allow(non_snake_case)]
 
 use arunikaLib::runtimeProbe::{candidateUrls, detect, lmStudioConfigPath, probe, probeStatus};
 
+/// LM Studio yang berjalan terdeteksi dari config-nya.
 #[tokio::test]
 #[ignore = "butuh server LM Studio yang menyala"]
 async fn detectsRunningLmStudioFromItsConfig() {

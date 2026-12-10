@@ -1,19 +1,20 @@
-// Utilitas tampilan runtime yang dipakai onboarding, Home, AppBar, dan Settings.
+// Utilitas runtime untuk onboarding, Home, AppBar, dan Settings.
 import type { badgeTone } from "../components/statusBadge";
 import { tauriApi, type runtimeModel, type runtimeSettings, type runtimeStatus } from "./tauriApi";
 
+// Warna badge untuk setiap status runtime.
 export const statusTone: Record<runtimeStatus, badgeTone> = {
   connected: "success",
   notFound: "neutral",
   error: "danger",
 };
 
-/** `http://127.0.0.1:505` menjadi `127.0.0.1:505`. */
+// Menghapus skema dari URL runtime.
 export function hostOf(baseUrl: string): string {
   return baseUrl.replace(/^https?:\/\//, "");
 }
 
-/** Model tersimpan jika masih ada; selain itu model yang sedang dimuat, lalu model teruji, lalu model pertama. */
+// Memilih model tersimpan, lalu yang sedang dimuat, lalu yang teruji, lalu yang pertama.
 export function defaultModel(models: runtimeModel[], saved: string | null): string | null {
   const pick =
     models.find((model) => model.key === saved) ??
@@ -23,13 +24,14 @@ export function defaultModel(models: runtimeModel[], saved: string | null): stri
   return pick?.key ?? null;
 }
 
-// Simpanan pengaturan runtime dari AppBar dan Settings dijalankan berurutan. Selama masih ada simpanan
-// yang berjalan, patch berikutnya diterapkan di atas hasil simpanan itu, bukan di atas pengaturan lama
-// yang dipegang pemanggil, sehingga pilihan model tidak tertimpa oleh perubahan context yang cepat.
+// Antrian penyimpanan pengaturan runtime.
 let queue: Promise<unknown> = Promise.resolve();
+// Jumlah penyimpanan yang belum selesai.
 let pending = 0;
+// Pengaturan hasil penyimpanan terakhir selama antrian belum kosong.
 let latest: runtimeSettings | null = null;
 
+// Menyimpan patch secara berurutan di atas hasil penyimpanan sebelumnya.
 export function saveRuntimePatch(base: runtimeSettings, patch: Partial<runtimeSettings>): Promise<runtimeSettings> {
   pending += 1;
   const run = queue.then(async () => {

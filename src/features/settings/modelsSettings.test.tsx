@@ -1,11 +1,14 @@
+// Tes Settings bagian Models.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { runtimeModel, runtimeOverview } from "../../lib/tauriApi";
 import { ModelsSettings } from "./modelsSettings";
 
+// Tiruan tauriApi untuk Settings Models.
 const api = vi.hoisted(() => ({ probeRuntimeUrl: vi.fn(), saveRuntimeSettings: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Membuat model contoh.
 const model = (key: string, kind: "llm" | "embedding", extra: Partial<runtimeModel> = {}): runtimeModel => ({
   key,
   displayName: key,
@@ -21,6 +24,7 @@ const model = (key: string, kind: "llm" | "embedding", extra: Partial<runtimeMod
   ...extra,
 });
 
+// Hasil deteksi runtime contoh.
 const runtime: runtimeOverview = {
   baseUrl: "http://127.0.0.1:505",
   status: "connected",

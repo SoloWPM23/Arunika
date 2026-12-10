@@ -343,6 +343,227 @@
       "references": [
         { "fixture": "docx", "quote": "data latih (64%), data validasi (16%), dan data uji (20%)" }
       ]
+    },
+    {
+      "id": "q31",
+      "type": "short",
+      "language": "en",
+      "question": "What does SMOTE stand for?",
+      "expectedAnswer": "SMOTE stands for Synthetic Minority Over-sampling Technique.",
+      "keyFacts": ["Synthetic Minority"],
+      "references": [
+        { "fixture": "md", "quote": "SMOTE: Synthetic Minority Over-sampling Technique" }
+      ]
+    },
+    {
+      "id": "q32",
+      "type": "short",
+      "language": "en",
+      "question": "What is SMOTE?",
+      "expectedAnswer": "SMOTE (Synthetic Minority Over-sampling Technique) over-samples the minority class by creating synthetic examples.",
+      "keyFacts": ["synthetic"],
+      "references": [
+        { "fixture": "md", "quote": "SMOTE: Synthetic Minority Over-sampling Technique" }
+      ]
+    },
+    {
+      "id": "q33",
+      "type": "short",
+      "language": "en",
+      "question": "What does FIGRF stand for?",
+      "expectedAnswer": "FIGRF stands for Feature Importance Guided Random Forest.",
+      "keyFacts": ["Feature Importance Guided Random Forest"],
+      "references": [
+        { "fixture": "pdf", "quote": "Feature Importance Guided Random Forest (FIGRF)" }
+      ]
+    },
+    {
+      "id": "q34",
+      "type": "short",
+      "language": "en",
+      "question": "What is bagging?",
+      "expectedAnswer": "Bagging is bootstrap aggregating: each tree is trained on a bootstrap sample of the training set and the predictions are combined.",
+      "keyFacts": ["bootstrap"],
+      "references": [
+        { "fixture": "html", "quote": "the general technique of bootstrap aggregating , or bagging" }
+      ]
+    },
+    {
+      "id": "q35",
+      "type": "short",
+      "language": "id",
+      "question": "Apa itu SMOTE?",
+      "expectedAnswer": "SMOTE adalah teknik oversampling yang membangkitkan sampel sintetis kelas minoritas.",
+      "keyFacts": ["sintetis"],
+      "references": [
+        { "fixture": "docx", "quote": "membangkitkan sampel sintetis" }
+      ]
+    },
+    {
+      "id": "q36",
+      "type": "short",
+      "language": "id",
+      "question": "Apa kepanjangan FIGRF?",
+      "expectedAnswer": "FIGRF adalah Feature Importance Guided Random Forest.",
+      "keyFacts": ["Feature Importance Guided Random Forest"],
+      "references": [
+        { "fixture": "pdf", "quote": "Feature Importance Guided Random Forest (FIGRF)" }
+      ]
+    },
+    {
+      "id": "q37",
+      "type": "outOfScope",
+      "language": "en",
+      "question": "What is LightGBM?",
+      "expectedAnswer": "Not in the sources. None of the documents mentions LightGBM.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q38",
+      "type": "outOfScope",
+      "language": "id",
+      "question": "Apa itu CatBoost?",
+      "expectedAnswer": "Tidak ada di sumber. Tidak satu pun dokumen menyebut CatBoost.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q39",
+      "type": "short",
+      "language": "en",
+      "question": "What does SA stand for in FIGRF?",
+      "expectedAnswer": "SA stands for Simulated Annealing.",
+      "keyFacts": ["Simulated Annealing"],
+      "references": [
+        { "fixture": "pdf", "quote": "Simulated Annealing (SA)" }
+      ]
+    },
+    {
+      "id": "q40",
+      "type": "short",
+      "language": "en",
+      "question": "what does sa stand for in figrf?",
+      "expectedAnswer": "SA stands for Simulated Annealing.",
+      "keyFacts": ["Simulated Annealing"],
+      "references": [
+        { "fixture": "pdf", "quote": "Simulated Annealing (SA)" }
+      ]
+    },
+    {
+      "id": "q41",
+      "type": "short",
+      "language": "en",
+      "question": "What is MDI?",
+      "expectedAnswer": "MDI is Mean Decrease in Impurity, the impurity-based feature importance of Random Forest.",
+      "keyFacts": ["Mean Decrease"],
+      "references": [
+        { "fixture": "docx", "quote": "Mean Decrease in Impurity (MDI)" }
+      ]
+    },
+    {
+      "id": "q42",
+      "type": "short",
+      "language": "en",
+      "question": "What is AUC?",
+      "expectedAnswer": "AUC is the Area Under the ROC Curve, a traditional performance metric for a ROC curve.",
+      "keyFacts": ["Area Under"],
+      "references": [
+        { "fixture": "md", "quote": "The Area Under the Curve (AUC) is an accepted traditional performance metric" }
+      ]
+    },
+    {
+      "id": "q43",
+      "type": "short",
+      "language": "en",
+      "question": "What is ExtraTrees?",
+      "expectedAnswer": "ExtraTrees are extremely randomized trees, which add one further step of randomization to random forests.",
+      "keyFacts": ["extremely randomized"],
+      "references": [
+        { "fixture": "html", "quote": "Adding one further step of randomization yields extremely randomized trees" }
+      ]
+    },
+    {
+      "id": "q44",
+      "type": "short",
+      "language": "en",
+      "question": "What is a random forest?",
+      "expectedAnswer": "A random forest is an ensemble learning method that combines many decision trees for classification and regression.",
+      "keyFacts": ["ensemble"],
+      "references": [
+        { "fixture": "html", "quote": "Random forests or random decision forests is an ensemble learning method" }
+      ]
+    },
+    {
+      "id": "q45",
+      "type": "short",
+      "language": "id",
+      "question": "Apa itu winsorizing?",
+      "expectedAnswer": "Winsorizing dipakai untuk menangani nilai ekstrem pada persentil ke-1 dan ke-99.",
+      "keyFacts": ["persentil"],
+      "references": [
+        { "fixture": "docx", "quote": "ditangani dengan winsorizing pada persentil ke-1 dan ke-99" }
+      ]
+    },
+    {
+      "id": "q46",
+      "type": "short",
+      "language": "id",
+      "question": "Apa itu F2-score?",
+      "expectedAnswer": "F2-score dipakai sebagai metrik optimasi saat pencarian hyperparameter dengan GridSearchCV.",
+      "keyFacts": ["F2"],
+      "references": [
+        { "fixture": "docx", "quote": "with the F2-score as the optimization metric" }
+      ]
+    },
+    {
+      "id": "q47",
+      "type": "short",
+      "language": "en",
+      "question": "What is MI in FIGRF?",
+      "expectedAnswer": "MI is Mutual Information, which FIGRF uses to quantify the dependency between each feature and the target.",
+      "keyFacts": ["Mutual Information"],
+      "references": [
+        { "fixture": "pdf", "quote": "we use Mutual Information (MI) to quantify the dependency" }
+      ]
+    },
+    {
+      "id": "q48",
+      "type": "short",
+      "language": "id",
+      "question": "Apa kepanjangan AUC?",
+      "expectedAnswer": "AUC adalah Area Under the Curve.",
+      "keyFacts": ["Area Under"],
+      "references": [
+        { "fixture": "md", "quote": "The Area Under the Curve (AUC) is an accepted traditional performance metric" }
+      ]
+    },
+    {
+      "id": "q49",
+      "type": "outOfScope",
+      "language": "en",
+      "question": "What is BERT?",
+      "expectedAnswer": "Not in the sources. None of the documents mentions BERT.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q50",
+      "type": "outOfScope",
+      "language": "id",
+      "question": "Apa itu k-means?",
+      "expectedAnswer": "Tidak dijelaskan di sumber. k-means hanya muncul sebagai nama di daftar navigasi artikel Wikipedia.",
+      "keyFacts": [],
+      "references": []
+    },
+    {
+      "id": "q51",
+      "type": "outOfScope",
+      "language": "en",
+      "question": "What does GAN stand for?",
+      "expectedAnswer": "Not explained in the sources. GAN only appears as a name in the navigation list of the Wikipedia article.",
+      "keyFacts": [],
+      "references": []
     }
   ]
 }

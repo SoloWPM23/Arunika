@@ -1,5 +1,4 @@
-// Settings > Models & runtimes (layar 16): runtime LM Studio, pilihan model, dan context window
-// (SET-01 sampai SET-06). Ollama, Speech, dan Transcription terkunci sampai v2.
+// Settings bagian Models: runtime LM Studio, chat model, embedding model, dan context window.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -12,6 +11,7 @@ import { saveRuntimePatch, statusTone } from "../../lib/runtime";
 import { tauriApi, type runtimeOverview, type runtimeSettings } from "../../lib/tauriApi";
 import styles from "./modelsSettings.module.css";
 
+// Pilihan context window.
 const contextWindows = [4096, 8192, 16384, 32768];
 
 type modelsSettingsProps = {
@@ -20,6 +20,7 @@ type modelsSettingsProps = {
   managedRuntime?: boolean;
 };
 
+// Baris pengaturan terkunci.
 function LockedRow({ title, detail }: { title: string; detail: string }) {
   return (
     <LockedFeature>
@@ -36,6 +37,7 @@ function LockedRow({ title, detail }: { title: string; detail: string }) {
   );
 }
 
+// Pengaturan runtime dan model.
 export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = false }: modelsSettingsProps) {
   const { t, i18n } = useTranslation();
   const [url, setUrl] = useState(runtime?.baseUrl ?? "");
@@ -49,6 +51,7 @@ export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = fals
 
   if (!runtime) return null;
 
+  // Menyimpan perubahan pengaturan runtime dan melaporkan hasilnya.
   const save = async (patch: Partial<runtimeSettings>, base: runtimeOverview = runtime) => {
     setError(null);
     try {
@@ -59,7 +62,7 @@ export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = fals
     }
   };
 
-  // Retry memeriksa URL yang diketik; URL baru disimpan hanya jika LM Studio menjawab di sana.
+  // Memeriksa URL yang diketik dan menyimpannya hanya jika LM Studio menjawab di sana.
   const retry = async () => {
     setChecking(true);
     setError(null);
@@ -78,8 +81,6 @@ export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = fals
   };
 
   const chat = runtime.chatModels.find((model) => model.key === runtime.settings.chatModel);
-  // SET-04: batasnya context instance yang sedang dimuat, atau max_context_length jika belum dimuat.
-  // Jika Arunika yang memuat model, model dimuat ulang dengan context baru, jadi batasnya max_context_length.
   const limit = chat ? (managedRuntime ? chat.maxContextLength : (chat.loadedContextLength ?? chat.maxContextLength)) : null;
   const connected = runtime.status === "connected";
 

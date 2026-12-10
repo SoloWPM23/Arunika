@@ -1,7 +1,9 @@
+// Tes switch kendali otomatis LM Studio.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { RuntimeControlSetting } from "./runtimeControlSetting";
 
+// Tiruan tauriApi untuk kendali otomatis.
 const api = vi.hoisted(() => ({ getRuntimeControl: vi.fn(), setRuntimeAutoManage: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 

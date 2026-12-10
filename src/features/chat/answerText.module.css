@@ -1,4 +1,4 @@
-/* Paragraf jawaban 16/26; nomor sitasi 13 semibold berwarna dawn di dalam baris (layar 03). */
+/* Gaya teks jawaban dan nomor sitasi. */
 .answer {
   display: flex;
   flex-direction: column;

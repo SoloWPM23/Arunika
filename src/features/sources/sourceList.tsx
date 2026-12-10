@@ -1,5 +1,4 @@
-// Daftar sumber di panel kiri notebook (layar 03): pilih sumber (SRC-12), status dan progres
-// (SRC-06), ganti nama, hapus, dan coba ulang (SRC-15, SRC-17).
+// Daftar sumber notebook: pilihan sumber, status dan progres, serta menu ganti nama, proses ulang, dan hapus.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/button";
@@ -8,6 +7,7 @@ import { Modal } from "../../components/modal";
 import { tauriApi, type sourceKind, type sourceSummary } from "../../lib/tauriApi";
 import styles from "./sourceList.module.css";
 
+// Ikon untuk setiap jenis sumber.
 export const kindIcon: Record<sourceKind, string> = {
   pdf: "fileText",
   docx: "fileText",
@@ -19,8 +19,10 @@ export const kindIcon: Record<sourceKind, string> = {
   note: "edit",
 };
 
+// Status sumber yang masih diproses.
 const activeStatuses = ["pending", "extracting", "embedding", "summarizing"];
 
+// Mengambil pesan error sumber yang gagal.
 export function sourceErrorText(t: (key: string) => string, source: sourceSummary): string {
   const known = ["unsupportedContent", "parseFailed", "runtimeUnavailable", "invalidStructuredOutput"];
   return source.errorKind && known.includes(source.errorKind)
@@ -37,6 +39,7 @@ type sourceRowProps = {
   onDelete: () => void;
 };
 
+// Satu baris sumber dengan checkbox dan menu aksi.
 function SourceRow({ source, onOpen, onToggle, onRename, onRetry, onDelete }: sourceRowProps) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -44,6 +47,7 @@ function SourceRow({ source, onOpen, onToggle, onRename, onRetry, onDelete }: so
 
   useEffect(() => {
     if (!menuOpen) return;
+    // Menutup menu saat klik di luar menu.
     const close = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
@@ -51,6 +55,7 @@ function SourceRow({ source, onOpen, onToggle, onRename, onRetry, onDelete }: so
     return () => window.removeEventListener("mousedown", close);
   }, [menuOpen]);
 
+  // Membuat handler menu yang menutup menu lalu menjalankan aksi.
   const choose = (action: () => void) => () => {
     setMenuOpen(false);
     action();
@@ -120,6 +125,7 @@ type sourceListProps = {
   onError: (message: string) => void;
 };
 
+// Daftar sumber dengan Select all, progres, dan dialog ganti nama serta hapus.
 export function SourceList({ notebookId, sources, embeddingModel, onOpenSource, onError }: sourceListProps) {
   const { t } = useTranslation();
   const [renaming, setRenaming] = useState<sourceSummary | null>(null);
@@ -127,7 +133,6 @@ export function SourceList({ notebookId, sources, embeddingModel, onOpenSource, 
   const [deleting, setDeleting] = useState<sourceSummary | null>(null);
   const selectAllRef = useRef<HTMLInputElement>(null);
 
-  // Hanya sumber ready yang bisa dicentang; sumber lain menunggu sampai ingest selesai.
   const readyIds = sources.filter((source) => source.status === "ready").map((source) => source.id);
   const selectedCount = sources.filter((source) => source.status === "ready" && source.isSelected).length;
   const allSelected = readyIds.length > 0 && selectedCount === readyIds.length;
@@ -135,6 +140,7 @@ export function SourceList({ notebookId, sources, embeddingModel, onOpenSource, 
     if (selectAllRef.current) selectAllRef.current.indeterminate = selectedCount > 0 && !allSelected;
   }, [selectedCount, allSelected]);
 
+  // Menjalankan aksi sumber dan melaporkan error-nya.
   const run = (work: Promise<unknown>) => void work.catch((reason) => onError(String(reason)));
   const active = sources.find((source) => activeStatuses.includes(source.status));
 

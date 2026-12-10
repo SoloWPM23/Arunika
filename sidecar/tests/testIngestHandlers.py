@@ -1,3 +1,4 @@
+# Tes method ingest: source guide, ekstraksi, dan embedding.
 import asyncio
 import os
 import time
@@ -13,16 +14,18 @@ from arunikaSidecar.runtimeConfig import runtimeState
 from arunikaSidecar.sourceGuide import guideCombine, guidePart
 from testRpcServer import serveMessages
 
+# Folder fixture eval.
 evalFixtures = Path(__file__).parents[2] / "eval" / "fixtures"
 
 
+# Adapter palsu yang mengembalikan jawaban berurutan dan mencatat panggilan.
 class fakeAdapter:
-    """Adapter palsu yang mengembalikan jawaban berurutan dan mencatat panggilan."""
-
+    # Menyimpan jawaban yang disiapkan.
     def __init__(self, answers: list):
         self.answers = list(answers)
         self.calls: list[dict] = []
 
+    # Mengembalikan jawaban berikutnya atau melempar error yang disiapkan.
     async def chatJson(self, messages, jsonSchema, schemaName, options=None):
         self.calls.append({"messages": messages, "schema": jsonSchema})
         answer = self.answers.pop(0)
@@ -30,17 +33,20 @@ class fakeAdapter:
             raise answer
         return answer
 
+    # Mengembalikan vektor tiruan dan mencatat jenis embedding.
     async def embed(self, texts, kind):
         self.calls.append({"texts": texts, "kind": kind})
         return [[float(len(text)), 1.0] for text in texts]
 
 
+# Guide contoh yang valid.
 goodGuide = {
     "summary": "The paper adds feature sampling to random forests. It tunes them with annealing.",
     "topics": ["Random forests", "Feature importance", "Simulated annealing"],
 }
 
 
+# Guide seluruh sumber meminta bentuk akhir dalam bahasa output.
 def testWholeSourceGuideAsksForFinalShapeInTheOutputLanguage():
     adapter = fakeAdapter([goodGuide])
     result = asyncio.run(guidePart(adapter, ["chunk one", "chunk two"], "id", isWholeSource=True))
@@ -51,6 +57,7 @@ def testWholeSourceGuideAsksForFinalShapeInTheOutputLanguage():
     assert adapter.calls[0]["messages"][1]["content"] == "chunk one\n\nchunk two"
 
 
+# Guide mencoba ulang output tidak valid lalu berhasil.
 def testGuideRetriesInvalidOutputThenSucceeds():
     adapter = fakeAdapter(
         [
@@ -63,6 +70,7 @@ def testGuideRetriesInvalidOutputThenSucceeds():
     assert len(adapter.calls) == 3
 
 
+# Guide berhenti setelah tiga percobaan.
 def testGuideGivesUpAfterThreeAttempts():
     adapter = fakeAdapter([{"summary": "x", "topics": ["only one"]}] * 3)
     with pytest.raises(rpcError) as raised:
@@ -70,6 +78,7 @@ def testGuideGivesUpAfterThreeAttempts():
     assert raised.value.kind == "invalidStructuredOutput"
 
 
+# Error runtime tidak dicoba ulang.
 def testRuntimeErrorsAreNotRetried():
     adapter = fakeAdapter([runtimeError("runtimeUnavailable", "down"), goodGuide])
     with pytest.raises(rpcError) as raised:
@@ -78,6 +87,7 @@ def testRuntimeErrorsAreNotRetried():
     assert len(adapter.calls) == 1
 
 
+# Penggabungan mencantumkan setiap bagian.
 def testCombineListsEveryPart():
     adapter = fakeAdapter([goodGuide])
     parts = [
@@ -89,6 +99,7 @@ def testCombineListsEveryPart():
     assert "Part 1: First half.\nTopics: A" in listing and "Part 2: Second half." in listing
 
 
+# Ekstraksi mengembalikan Markdown dan chunk yang sesuai offset.
 def testExtractReturnsMarkdownAndChunksThatMatchOffsets(tmp_path):
     path = tmp_path / "notes.md"
     path.write_text("# Notes\n\nShort text about SMOTE.", encoding="utf-8")
@@ -107,6 +118,7 @@ def testExtractReturnsMarkdownAndChunksThatMatchOffsets(tmp_path):
     }
 
 
+# Method RPC melaporkan parameter kosong dan runtime yang belum dikonfigurasi.
 def testRpcMethodsReportMissingParamsAndUnconfiguredRuntime(tmp_path):
     path = tmp_path / "a.txt"
     path.write_text("Hello there.", encoding="utf-8")
@@ -128,7 +140,9 @@ def testRpcMethodsReportMissingParamsAndUnconfiguredRuntime(tmp_path):
     assert byId[3]["error"]["data"]["kind"] == "runtimeUnavailable"
 
 
+# Method embed memakai jenis document dan query.
 def testEmbedMethodsUseDocumentAndQueryKinds():
+    # Menjalankan kedua method embed.
     async def run():
         server = rpcServer(lambda data: None)
         state = runtimeState()
@@ -144,14 +158,17 @@ def testEmbedMethodsUseDocumentAndQueryKinds():
     assert [call["kind"] for call in calls] == ["document", "query"]
 
 
+# URL LM Studio untuk tes integrasi.
 integrationUrl = os.environ.get("ARUNIKA_LMSTUDIO_URL", "http://127.0.0.1:505")
 
 
+# Guide PDF eval dengan LM Studio yang berjalan.
 @pytest.mark.integration
 def testGuideForEvalPdfAgainstRunningLmStudio():
     document = extractAndChunk(str(evalFixtures / "featureImportanceGuidedRandomForest.pdf"), "pdf")
     texts = [chunk["text"] for chunk in document["chunks"]]
 
+    # Menjalankan guide terhadap LM Studio.
     async def run():
         adapter = lmStudioAdapter(
             integrationUrl, "google/gemma-4-e2b", "text-embedding-nomic-embed-text-v1.5"

@@ -1,3 +1,4 @@
+// Titik masuk frontend yang menampilkan splash atau aplikasi utama sesuai label jendela.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -8,7 +9,7 @@ import "./i18n";
 import { App } from "./app";
 import { SplashScreen } from "./features/splash/splashScreen";
 
-// Jendela splash dan jendela utama memuat bundle yang sama; label jendela menentukan isinya (Milestone 6A).
+// Jendela splash dan jendela utama memuat bundle yang sama; label jendela menentukan isinya.
 const isSplash = getCurrentWindow().label === "splash";
 
 createRoot(document.getElementById("root")!).render(<StrictMode>{isSplash ? <SplashScreen /> : <App />}</StrictMode>);

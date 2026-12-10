@@ -1,3 +1,4 @@
+# Tes pemecah chunk: target token, overlap, heading, dan halaman.
 from pathlib import Path
 
 import pytest
@@ -11,13 +12,16 @@ from arunikaSidecar.chunker import (
 )
 from arunikaSidecar.parsers import extractDocument
 
+# Folder fixture eval.
 evalFixtures = Path(__file__).parents[2] / "eval" / "fixtures"
 
 
+# Membuat paragraf dari kalimat yang diulang.
 def paragraph(sentence: str, repeat: int) -> str:
     return " ".join([sentence] * repeat)
 
 
+# Teks pendek menjadi satu chunk.
 def testShortTextIsOneChunk():
     markdown = "# Notes\n\nA short paragraph."
     chunks = chunkMarkdown(markdown)
@@ -28,6 +32,7 @@ def testShortTextIsOneChunk():
     assert only.tokenCount == len(loadTokenizer().encode(markdown, add_special_tokens=False).ids)
 
 
+# Teks panjang mengikuti target, overlap, dan offset.
 def testLongTextRespectsTargetOverlapAndOffsets():
     markdown = "\n\n".join(
         paragraph(f"Sentence number {index} about retrieval.", 6) for index in range(40)
@@ -38,19 +43,19 @@ def testLongTextRespectsTargetOverlapAndOffsets():
         assert markdown[chunk.charStart : chunk.charEnd] == chunk.text
         assert chunk.tokenCount <= 120
     for previous, current in zip(chunks, chunks[1:]):
-        # Overlap: chunk berikutnya dimulai sebelum chunk sebelumnya berakhir, tetapi tetap maju.
         assert previous.charStart < current.charStart < previous.charEnd
     assert chunks[-1].charEnd == len(markdown)
 
 
+# Chunk berakhir di batas blok.
 def testChunksEndAtBlockBoundaries():
-    # Akhir chunk jatuh di akhir blok; awal chunk boleh di tengah blok karena overlap.
     markdown = "\n\n".join(paragraph(f"Block {index} text.", 12) for index in range(20))
     chunks = chunkMarkdown(markdown, target=120, overlap=20)
     assert len(chunks) > 3
     assert all(markdown[chunk.charEnd : chunk.charEnd + 2] in ("\n\n", "") for chunk in chunks)
 
 
+# Heading memulai chunk baru tanpa overlap.
 def testHeadingStartsANewChunkWithoutOverlap():
     first = paragraph("Memory budgets matter for local models.", 45)
     second = paragraph("Context length grows the cache.", 45)
@@ -64,6 +69,7 @@ def testHeadingStartsANewChunkWithoutOverlap():
     assert all(chunk.charEnd <= contextStart for chunk in before)
 
 
+# Path heading mengikuti level.
 def testHeadingPathFollowsLevels():
     markdown = "# A\n\n## B\n\ntext\n\n### C\n\nmore\n\n## D\n\nend"
     spans = headingSpans(markdown, blockStarts(markdown))
@@ -72,6 +78,7 @@ def testHeadingPathFollowsLevels():
     assert headingPathAt(spans, 0) == "A"
 
 
+# Chunk PDF membawa nomor halaman.
 def testPdfChunksCarryPages():
     markdown = (
         "# Title\n\n" + paragraph("Page one text.", 60) + "\n\n" + paragraph("Page two text.", 60)
@@ -86,10 +93,12 @@ def testPdfChunksCarryPages():
     )
 
 
+# Teks kosong tidak menghasilkan chunk.
 def testEmptyTextHasNoChunks():
     assert chunkMarkdown("") == []
 
 
+# Chunk fixture eval sesuai offset dan menutup seluruh teks.
 @pytest.mark.parametrize(
     ("name", "kind"),
     [

@@ -1,5 +1,4 @@
-//! Command runtime dan model (ONB-04 sampai ONB-08, SET-01 sampai SET-05b).
-
+//! Command Tauri untuk deteksi LM Studio, daftar model, dan pengaturan runtime.
 use crate::clock::nowMillis;
 use crate::db::runtimeSettings::{self as settingsStore, runtimeSettings};
 use crate::modelCatalog::{bundledPrefixesFor, bundledTestedModelIds, classifyFit, modelFit};
@@ -10,15 +9,16 @@ use crate::{appState, gpuProbe, ingest, lockOrRecover, withConnection};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+/// Model beserta kecocokan memori dan penanda model teruji.
 #[derive(Debug, Serialize)]
 pub struct modelOption {
     #[serde(flatten)]
     pub model: runtimeModel,
-    /// None jika VRAM tidak terbaca (SET-05b) atau untuk model embedding.
     pub fit: Option<modelFit>,
     pub tested: bool,
 }
 
+/// Hasil deteksi runtime beserta daftar model dan pengaturan tersimpan.
 #[derive(Debug, Serialize)]
 pub struct runtimeOverview {
     pub baseUrl: String,
@@ -29,11 +29,12 @@ pub struct runtimeOverview {
     pub settings: runtimeSettings,
 }
 
+/// Mengubah error menjadi teks.
 fn toText(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Menggabungkan hasil probe dengan penanda model. Penanda hanya untuk chat model (SET-05).
+/// Menggabungkan hasil probe dengan penanda kecocokan dan model teruji.
 pub fn buildOverview(
     result: probeResult,
     settings: runtimeSettings,
@@ -62,7 +63,7 @@ pub fn buildOverview(
     }
 }
 
-/// Parameter `config.update` untuk sidecar (Architecture.md 5.2).
+/// Menyusun parameter config.update sidecar, atau None jika pengaturan belum lengkap.
 pub fn sidecarConfig(settings: &runtimeSettings) -> Option<Value> {
     let (baseUrl, chatModel, embeddingModel) =
         (settings.baseUrl.as_ref()?, settings.chatModel.as_ref()?, settings.embeddingModel.as_ref()?);
@@ -75,6 +76,7 @@ pub fn sidecarConfig(settings: &runtimeSettings) -> Option<Value> {
     }))
 }
 
+/// Membaca pengaturan runtime tersimpan, atau bawaan jika belum ada.
 fn savedSettings(state: &appState) -> runtimeSettings {
     let data = lockOrRecover(&state.data);
     data.as_ref()
@@ -87,9 +89,9 @@ fn savedSettings(state: &appState) -> runtimeSettings {
         })
 }
 
+/// Menyusun overview dan menyesuaikan slot gerbang dengan parallel chat model.
 fn overviewFor(state: &appState, result: probeResult) -> runtimeOverview {
     let settings = savedSettings(state);
-    // Slot aiGate mengikuti `parallel` instance chat model yang sedang dimuat (JOB-03).
     if result.status == probeStatus::connected {
         let parallel = result
             .models
@@ -102,7 +104,7 @@ fn overviewFor(state: &appState, result: probeResult) -> runtimeOverview {
     buildOverview(result, settings, state.vramBytes, gpuProbe::freeRam(), &bundledTestedModelIds())
 }
 
-/// Mendeteksi LM Studio dengan urutan ONB-06a.
+/// Mendeteksi LM Studio dari URL tersimpan, config LM Studio, dan port bawaan.
 #[tauri::command]
 pub async fn detectRuntime(state: tauri::State<'_, appState>) -> Result<runtimeOverview, String> {
     let saved = savedSettings(&state).baseUrl;
@@ -111,16 +113,14 @@ pub async fn detectRuntime(state: tauri::State<'_, appState>) -> Result<runtimeO
     Ok(overviewFor(&state, result))
 }
 
-/// Memeriksa URL yang diketik pengguna (Test connection dan Retry).
+/// Memeriksa URL runtime yang diketik pengguna.
 #[tauri::command]
 pub async fn probeRuntimeUrl(state: tauri::State<'_, appState>, url: String) -> Result<runtimeOverview, String> {
     let baseUrl = normalizeRuntimeUrl(&url).map_err(toText)?;
     Ok(overviewFor(&state, runtimeProbe::probe(&baseUrl).await))
 }
 
-/// Menyimpan pengaturan runtime, lalu mengirim `config.update` ke sidecar. Jika embedding model
-/// berganti, re-index semua sumber dijadwalkan dalam transaksi yang sama (SET-03).
-/// Jika kendali otomatis aktif, model lama dilepas dan model baru dimuat di latar (Milestone 6A).
+/// Menyimpan pengaturan runtime, menjadwalkan re-index jika embedding model berganti, lalu mengonfigurasi sidecar.
 #[tauri::command]
 pub async fn saveRuntimeSettings(
     app: tauri::AppHandle,
@@ -150,12 +150,13 @@ pub async fn saveRuntimeSettings(
     Ok(saved)
 }
 
-/// Onboarding selesai setelah langkah 3 dikerjakan atau dilewati (ONB-09).
+/// Menandai onboarding selesai.
 #[tauri::command]
 pub async fn completeOnboarding(state: tauri::State<'_, appState>) -> Result<(), String> {
     withConnection(&state, |conn, _| settingsStore::markOnboardingCompleted(conn, nowMillis()).map_err(toText))
 }
 
+/// Mengirim pengaturan runtime ke sidecar lewat config.update.
 pub async fn pushSidecarConfig(state: &appState, settings: &runtimeSettings) -> Result<(), String> {
     let Some(params) = sidecarConfig(settings) else { return Ok(()) };
     state
@@ -170,8 +171,10 @@ mod tests {
     use super::*;
     use crate::runtimeProbe::parseModels;
 
+    /// Respons daftar model LM Studio untuk tes.
     const fixture: &str = include_str!("../../tests/fixtures/lmStudioModels.json");
 
+    /// Hasil probe tersambung dari fixture.
     fn connected() -> probeResult {
         probeResult {
             baseUrl: "http://127.0.0.1:505".into(),
@@ -181,6 +184,7 @@ mod tests {
         }
     }
 
+    /// Pengaturan runtime contoh.
     fn settings() -> runtimeSettings {
         runtimeSettings {
             baseUrl: Some("http://127.0.0.1:505".into()),
@@ -190,6 +194,7 @@ mod tests {
         }
     }
 
+    /// Model dipisah per jenis dan hanya chat model yang diberi penanda.
     #[test]
     fn splitsModelsByTypeAndMarksChatModels() {
         let tested = vec!["google/gemma-4-e2b".to_string()];
@@ -203,12 +208,14 @@ mod tests {
         assert_eq!(overview.embeddingModels[0].fit, None);
     }
 
+    /// Kecocokan memori disembunyikan jika VRAM tidak diketahui.
     #[test]
     fn hidesFitWhenVramIsUnknown() {
         let overview = buildOverview(connected(), settings(), None, 4_000_000_000, &[]);
         assert!(overview.chatModels.iter().all(|option| option.fit.is_none()));
     }
 
+    /// Field model diserialisasi rata.
     #[test]
     fn serializesModelFieldsFlat() {
         let overview = buildOverview(connected(), settings(), None, 0, &[]);
@@ -218,6 +225,7 @@ mod tests {
         assert!(value["chatModels"][0]["fit"].is_null());
     }
 
+    /// Konfigurasi sidecar membawa prefiks dan hanya dibuat jika pengaturan lengkap.
     #[test]
     fn sidecarConfigCarriesPrefixesOnlyWhenComplete() {
         let config = sidecarConfig(&settings()).unwrap();

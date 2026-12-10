@@ -1,12 +1,13 @@
-//! File sumber di <dataDir>/notebooks/<notebookId>/sources/ (Architecture.md bagian 8).
-
+//! Penyimpanan file sumber di folder data beserta penghapusan yang ditunda.
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+/// Nama file daftar path yang gagal dihapus.
 pub const pendingDeletesFileName: &str = "pendingDeletes.txt";
 
+/// File sumber tersimpan beserta hash dan ukurannya.
 #[derive(Debug)]
 pub struct storedFile {
     pub storedFileName: String,
@@ -14,26 +15,31 @@ pub struct storedFile {
     pub byteSize: u64,
 }
 
+/// Hasil penghapusan: terhapus atau ditunda.
 #[derive(Debug)]
 pub enum removalOutcome {
     removed,
     queued,
 }
 
+/// Memeriksa apakah id aman dipakai sebagai nama folder.
 fn isSafeId(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
+/// Memeriksa apakah nama file aman dipakai.
 fn isSafeFileName(name: &str) -> bool {
     !name.is_empty()
         && !name.contains("..")
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
 }
 
+/// Membuat error InvalidInput.
 fn invalidInput(message: String) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message)
 }
 
+/// Path folder notebook di dalam folder data.
 pub fn notebookDir(dataDir: &Path, notebookId: &str) -> io::Result<PathBuf> {
     if !isSafeId(notebookId) {
         return Err(invalidInput(format!("unsafe notebook id: {notebookId}")));
@@ -41,15 +47,17 @@ pub fn notebookDir(dataDir: &Path, notebookId: &str) -> io::Result<PathBuf> {
     Ok(dataDir.join("notebooks").join(notebookId))
 }
 
+/// Path folder sumber notebook.
 pub fn sourcesDir(dataDir: &Path, notebookId: &str) -> io::Result<PathBuf> {
     Ok(notebookDir(dataDir, notebookId)?.join("sources"))
 }
 
+/// Mengubah byte menjadi teks heksadesimal.
 fn toHex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// Menyalin file asli sambil menghitung SHA-256 dalam satu kali baca.
+/// Menyalin file sumber sambil menghitung SHA-256 lewat file sementara.
 pub fn copySourceFile(
     dataDir: &Path,
     notebookId: &str,
@@ -102,7 +110,7 @@ pub fn copySourceFile(
     }
 }
 
-/// Menyimpan teks yang ditempel sebagai `<sourceId>.md` (SRC-02, Schema.md 3.3).
+/// Menyimpan teks sebagai file Markdown sumber.
 pub fn writeSourceText(dataDir: &Path, notebookId: &str, sourceId: &str, text: &str) -> io::Result<storedFile> {
     if !isSafeId(sourceId) {
         return Err(invalidInput(format!("unsafe source id: {sourceId}")));
@@ -116,6 +124,7 @@ pub fn writeSourceText(dataDir: &Path, notebookId: &str, sourceId: &str, text: &
     Ok(storedFile { storedFileName, contentHash: toHex(&Sha256::digest(text.as_bytes())), byteSize: text.len() as u64 })
 }
 
+/// Menghapus file atau folder; path yang tidak ada dianggap terhapus.
 fn removePath(path: &Path) -> io::Result<()> {
     match fs::metadata(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -125,6 +134,7 @@ fn removePath(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Mengubah path menjadi path relatif terhadap folder data.
 fn relativeToDataDir(dataDir: &Path, path: &Path) -> String {
     path.strip_prefix(dataDir)
         .unwrap_or(path)
@@ -134,8 +144,7 @@ fn relativeToDataDir(dataDir: &Path, path: &Path) -> String {
         .join("/")
 }
 
-/// Menghapus path. Jika gagal (misalnya file sedang dibuka program lain), path dicatat
-/// di pendingDeletes.txt agar dicoba lagi saat aplikasi start (Schema.md bagian 4).
+/// Menghapus path, atau mencatatnya untuk dicoba lagi saat start jika gagal.
 fn removeOrQueue(dataDir: &Path, path: &Path) -> io::Result<removalOutcome> {
     if removePath(path).is_ok() {
         return Ok(removalOutcome::removed);
@@ -146,6 +155,7 @@ fn removeOrQueue(dataDir: &Path, path: &Path) -> io::Result<removalOutcome> {
     Ok(removalOutcome::queued)
 }
 
+/// Menghapus file sumber.
 pub fn removeSourceFile(
     dataDir: &Path,
     notebookId: &str,
@@ -157,15 +167,18 @@ pub fn removeSourceFile(
     removeOrQueue(dataDir, &sourcesDir(dataDir, notebookId)?.join(storedFileName))
 }
 
+/// Menghapus folder notebook.
 pub fn removeNotebookDir(dataDir: &Path, notebookId: &str) -> io::Result<removalOutcome> {
     removeOrQueue(dataDir, &notebookDir(dataDir, notebookId)?)
 }
 
+/// Memeriksa apakah path relatif tidak keluar dari folder data.
 fn isSafeRelativePath(line: &str) -> bool {
     let path = Path::new(line);
     !line.is_empty() && path.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
+/// Mencoba lagi penghapusan yang tertunda dan mengembalikan jumlah yang tersisa.
 pub fn retryPendingDeletes(dataDir: &Path) -> io::Result<usize> {
     let listPath = dataDir.join(pendingDeletesFileName);
     let content = match fs::read_to_string(&listPath) {
@@ -173,7 +186,6 @@ pub fn retryPendingDeletes(dataDir: &Path) -> io::Result<usize> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(error) => return Err(error),
     };
-    // Baris yang mencoba keluar dari folder data dibuang tanpa dieksekusi.
     let remaining: Vec<&str> = content
         .lines()
         .map(str::trim)
@@ -192,8 +204,10 @@ pub fn retryPendingDeletes(dataDir: &Path) -> io::Result<usize> {
 mod tests {
     use super::*;
 
+    /// SHA-256 dari teks "hello".
     const helloSha256: &str = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
 
+    /// Salinan diberi hash dan ekstensi huruf kecil.
     #[test]
     fn copyHashesAndStoresWithLowercaseExtension() {
         let data = tempfile::tempdir().unwrap();
@@ -213,6 +227,7 @@ mod tests {
         assert!(leftovers.is_empty());
     }
 
+    /// Id tidak aman dan file tanpa ekstensi ditolak.
     #[test]
     fn unsafeIdsAndMissingExtensionAreRejected() {
         let data = tempfile::tempdir().unwrap();
@@ -232,6 +247,7 @@ mod tests {
         );
     }
 
+    /// File dan folder terhapus.
     #[test]
     fn removesFilesAndDirectories() {
         let data = tempfile::tempdir().unwrap();
@@ -241,7 +257,6 @@ mod tests {
         let outcome = removeSourceFile(data.path(), "n1", &stored.storedFileName).unwrap();
         assert!(matches!(outcome, removalOutcome::removed));
         assert!(!sourcesDir(data.path(), "n1").unwrap().join("s1.txt").exists());
-        // Path yang sudah tidak ada dianggap berhasil dihapus.
         assert!(matches!(
             removeSourceFile(data.path(), "n1", "s1.txt").unwrap(),
             removalOutcome::removed
@@ -250,6 +265,7 @@ mod tests {
         assert!(!notebookDir(data.path(), "n1").unwrap().exists());
     }
 
+    /// File yang terkunci ditunda lalu dihapus saat dicoba lagi.
     #[cfg(windows)]
     #[test]
     fn lockedFileIsQueuedThenRetried() {
@@ -260,7 +276,6 @@ mod tests {
         fs::write(&original, b"x").unwrap();
         copySourceFile(data.path(), "n1", "s1", &original).unwrap();
         let target = sourcesDir(data.path(), "n1").unwrap().join("s1.txt");
-        // share_mode(0) mengunci file seperti saat dibuka program lain.
         let lock = OpenOptions::new().read(true).share_mode(0).open(&target).unwrap();
         assert!(matches!(
             removeSourceFile(data.path(), "n1", "s1.txt").unwrap(),
@@ -275,6 +290,7 @@ mod tests {
         assert!(!data.path().join(pendingDeletesFileName).exists());
     }
 
+    /// Path di luar folder data diabaikan saat mencoba lagi.
     #[test]
     fn retryIgnoresPathsOutsideDataDir() {
         let root = tempfile::tempdir().unwrap();
@@ -287,6 +303,7 @@ mod tests {
         assert!(outside.exists());
     }
 
+    /// Teks tempelan disimpan sebagai Markdown beserta hash-nya.
     #[test]
     fn pastedTextIsStoredAsMarkdownWithHash() {
         let dir = tempfile::tempdir().unwrap();

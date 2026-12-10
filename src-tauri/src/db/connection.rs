@@ -1,26 +1,26 @@
-//! Koneksi SQLite dengan pragma wajib (Schema.md bagian 1) dan ekstensi sqlite-vec.
-
+//! Pembuka koneksi SQLite dengan pragma wajib dan ekstensi sqlite-vec.
 use super::dbError;
 use rusqlite::Connection;
 use std::path::Path;
 use std::sync::Once;
 use std::time::Duration;
 
+/// Penanda agar ekstensi sqlite-vec didaftarkan sekali.
 static registerOnce: Once = Once::new();
 
+/// Mendaftarkan sqlite-vec untuk semua koneksi berikutnya.
 fn registerVecExtension() {
     registerOnce.call_once(|| unsafe {
-        // Didaftarkan sebagai auto extension agar aktif di setiap koneksi yang dibuka setelah ini.
         rusqlite::ffi::sqlite3_auto_extension(Some(std::mem::transmute(
             sqlite_vec::sqlite3_vec_init as *const (),
         )));
     });
 }
 
+/// Membuka database dengan WAL, foreign key, dan busy timeout.
 pub fn openDatabase(path: &Path) -> Result<Connection, dbError> {
     registerVecExtension();
     let conn = Connection::open(path)?;
-    // journal_mode mengembalikan mode yang berlaku, jadi dibaca lewat query_row.
     let journalMode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
     if !journalMode.eq_ignore_ascii_case("wal") {
         return Err(dbError::invalid(format!("journal_mode is {journalMode}, expected wal")));

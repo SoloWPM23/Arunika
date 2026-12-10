@@ -1,4 +1,4 @@
-"""Entry point sidecar. Stdout dialihkan sebelum pustaka berat diimpor (Architecture.md 5.1)."""
+# Titik masuk sidecar: server JSON-RPC lewat stdio.
 import asyncio
 import multiprocessing
 import os
@@ -11,24 +11,27 @@ from arunikaSidecar.rpcServer import rpcServer
 from arunikaSidecar.chat import registerChatHandlers
 from arunikaSidecar.ingestHandlers import registerIngestHandlers
 from arunikaSidecar.runtimeConfig import registerRuntimeHandlers, runtimeState
+from arunikaSidecar.studio import registerStudioHandlers
 
+# Versi protokol RPC antara Rust dan sidecar.
 protocolVersion = 1
 
 
+# Menyimpan stdout asli untuk RPC lalu mengarahkan stdout ke stderr.
 def redirectStdout() -> int:
-    """Menyimpan stdout asli untuk RPC, lalu mengarahkan descriptor 1 ke stderr."""
     sys.stdout.flush()
     rpcFd = os.dup(1)
     os.dup2(2, 1)
     if sys.platform == "win32":
         import msvcrt
 
-        # Mode biner mencegah \n diubah menjadi \r\n di aliran RPC.
         msvcrt.setmode(rpcFd, os.O_BINARY)
     return rpcFd
 
 
+# Membuat fungsi penulis byte ke descriptor RPC.
 def makeWriter(fd: int) -> Callable[[bytes], None]:
+    # Menulis seluruh data ke descriptor.
     def writeAll(data: bytes) -> None:
         view = memoryview(data)
         while view:
@@ -38,7 +41,9 @@ def makeWriter(fd: int) -> Callable[[bytes], None]:
     return writeAll
 
 
+# Mendaftarkan method inti dan semua handler sidecar.
 def registerCoreHandlers(server: rpcServer) -> None:
+    # Handler initialize yang melaporkan versi sidecar dan protokol.
     async def initialize(params: dict, context) -> dict:
         return {
             "sidecarVersion": __version__,
@@ -46,27 +51,26 @@ def registerCoreHandlers(server: rpcServer) -> None:
             "capabilities": [],
         }
 
+    # Handler ping.
     async def ping(params: dict, context) -> str:
         return "ok"
 
     server.register("initialize", initialize)
     server.register("ping", ping)
-    # Satu state runtime dipakai bersama oleh config.update dan method yang memanggil model.
     state = runtimeState()
     registerRuntimeHandlers(server, state)
     registerIngestHandlers(server, state)
     registerChatHandlers(server, state)
+    registerStudioHandlers(server, state)
 
 
+# Menjalankan server RPC dengan stdin sebagai sumber pesan.
 async def serveStdio(rpcFd: int, registerExtra: Callable[[rpcServer], None] | None) -> None:
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
 
-    # Stdin dibaca di thread terpisah agar berjalan sama di pipe Windows maupun konsol.
+    # Membaca stdin di thread terpisah dan meneruskannya ke stream reader.
     def pumpStdin() -> None:
-        # Dibaca langsung dari descriptor, bukan lewat sys.stdin.buffer: BufferedReader memegang
-        # lock selama menunggu data, dan lock itu membuat interpreter crash saat finalisasi
-        # setelah shutdown jika stdin masih terbuka.
         stdinFd = sys.stdin.fileno()
         while True:
             chunk = os.read(stdinFd, 65_536)
@@ -83,11 +87,13 @@ async def serveStdio(rpcFd: int, registerExtra: Callable[[rpcServer], None] | No
     await server.serve(reader)
 
 
+# Mengalihkan stdout lalu menjalankan server RPC.
 def runServer(registerExtra: Callable[[rpcServer], None] | None = None) -> None:
     rpcFd = redirectStdout()
     asyncio.run(serveStdio(rpcFd, registerExtra))
 
 
+# Fungsi utama sidecar, aman untuk build beku.
 def main() -> None:
     multiprocessing.freeze_support()
     runServer()

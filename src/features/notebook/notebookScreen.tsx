@@ -1,46 +1,68 @@
-// Layout notebook tiga panel (layar 03). Panel Sources berisi daftar sumber atau source viewer
-// (layar 09), panel tengah berisi chat, dan panel Studio berisi tile Studio (Milestone 7) serta
-// daftar Notes, yang diganti editor catatan saat sebuah catatan dibuka (NTE-01 sampai NTE-04).
-// Fitur v1 yang belum dibuat tampil nonaktif, fitur v2+ tampil terkunci (STD-01, SRC-03).
+// Layar notebook tiga panel: Sources, chat atau output Studio, dan Studio dengan Notes.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/button";
 import { Icon } from "../../components/icon";
 import { LockedFeature } from "../../components/lockedFeature";
 import { Modal } from "../../components/modal";
-import { tauriApi, type chatCitation, type note, type notebookSummary, type sourceSummary } from "../../lib/tauriApi";
+import {
+  tauriApi,
+  type chatCitation,
+  type note,
+  type notebookSummary,
+  type reportTemplate,
+  type sourceSummary,
+  type studioSummary,
+  type studioType,
+} from "../../lib/tauriApi";
 import { ChatPanel } from "../chat/chatPanel";
 import { NoteView } from "../notes/noteView";
 import { NotesList } from "../notes/notesList";
 import { AddSourcesDialog } from "../sources/addSourcesDialog";
 import { SourceList } from "../sources/sourceList";
 import { SourceViewer } from "../sources/sourceViewer";
+import { CustomizeDialog } from "../studio/customizeDialog";
+import { ReportView } from "../studio/reportView";
+import { StudioOutputCard } from "../studio/studioOutputCard";
 import styles from "./notebookScreen.module.css";
 
-type studioTile = { key: string; icon: string; locked: boolean };
+// Tile Studio beserta ikon, status kunci, dan tipe output-nya.
+type studioTile = { key: string; icon: string; locked: boolean; kind?: studioType };
 
+// Tile Studio sesuai urutan tampil.
 export const studioTiles: studioTile[] = [
   { key: "audioOverview", icon: "headphones", locked: true },
   { key: "videoOverview", icon: "video", locked: true },
-  { key: "mindMap", icon: "mindMap", locked: false },
-  { key: "reports", icon: "report", locked: false },
-  { key: "flashcards", icon: "flashcards", locked: false },
-  { key: "quiz", icon: "quiz", locked: false },
+  { key: "mindMap", icon: "mindMap", locked: false, kind: "mindMap" },
+  { key: "reports", icon: "report", locked: false, kind: "report" },
+  { key: "flashcards", icon: "flashcards", locked: false, kind: "flashcards" },
+  { key: "quiz", icon: "quiz", locked: false, kind: "quiz" },
   { key: "infographic", icon: "chart", locked: true },
   { key: "slideDeck", icon: "slides", locked: true },
   { key: "dataTable", icon: "table", locked: true },
 ];
 
-function StudioTile({ tile }: { tile: studioTile }) {
+// Tipe Studio yang sudah bisa dibuat.
+const availableStudio: studioType[] = ["report"];
+
+type studioTileProps = {
+  tile: studioTile;
+  blocked: string | null;
+  onGenerate: () => void;
+  onCustomize: () => void;
+};
+
+// Tile Studio: terkunci, nonaktif, atau tombol buat dengan tombol Customize.
+function StudioTile({ tile, blocked, onGenerate, onCustomize }: studioTileProps) {
   const { t } = useTranslation();
-  // Tile terkunci memakai ikon gembok di posisi ikon pensil (Customize).
+  const label = t(`studio.${tile.key}`);
   const body = (
     <>
       <span className={styles.tileTop}>
         <Icon name={tile.icon} size={18} />
         <Icon name={tile.locked ? "lock" : "edit"} size={16} />
       </span>
-      <span className={styles.tileLabel}>{t(`studio.${tile.key}`)}</span>
+      <span className={styles.tileLabel}>{label}</span>
     </>
   );
   if (tile.locked) {
@@ -50,13 +72,34 @@ function StudioTile({ tile }: { tile: studioTile }) {
       </LockedFeature>
     );
   }
+  if (!tile.kind || !availableStudio.includes(tile.kind)) {
+    return (
+      <button type="button" className={styles.tile} disabled>
+        {body}
+      </button>
+    );
+  }
   return (
-    <button type="button" className={styles.tile} disabled>
-      {body}
-    </button>
+    <div className={styles.tileWrap} title={blocked ?? undefined}>
+      <button type="button" className={styles.tileMain} disabled={blocked !== null} onClick={onGenerate}>
+        <span className={styles.tileTop}>
+          <Icon name={tile.icon} size={18} />
+        </span>
+        <span className={styles.tileLabel}>{label}</span>
+      </button>
+      <IconButton
+        small
+        icon="edit"
+        className={styles.tileEdit}
+        label={t("studio.customize", { name: label })}
+        disabled={blocked !== null}
+        onClick={onCustomize}
+      />
+    </div>
   );
 }
 
+// Judul panel beserta tombol di sebelahnya.
 function PanelHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className={styles.panelHeader}>
@@ -69,12 +112,13 @@ function PanelHeader({ title, children }: { title: string; children?: ReactNode 
 type notebookScreenProps = {
   notebook: notebookSummary;
   embeddingModel: string | null;
-  /** Nama tampilan model dari key yang tersimpan di jawaban (CHT-09). */
   modelName: (modelId: string) => string;
 };
 
+// Passage yang disorot di viewer sumber.
 type citedPassage = { charStart: number; charEnd: number; number: number };
 
+// Layar notebook yang memuat sumber, catatan, dan output Studio serta mengikuti event perubahannya.
 export function NotebookScreen({ notebook, embeddingModel, modelName }: notebookScreenProps) {
   const { t } = useTranslation();
   const [sources, setSources] = useState<sourceSummary[]>([]);
@@ -84,9 +128,12 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<note[]>([]);
-  // "new" berarti catatan manual yang belum tersimpan; id catatan dibuat saat isinya pertama kali disimpan.
   const [openNote, setOpenNote] = useState<string | null>(null);
+  const [outputs, setOutputs] = useState<studioSummary[]>([]);
+  const [openOutput, setOpenOutput] = useState<string | null>(null);
+  const [customizing, setCustomizing] = useState<{ kind: studioType; template?: reportTemplate } | null>(null);
 
+  // Memuat ulang daftar sumber.
   const refresh = useCallback(() => {
     tauriApi
       .listSources(notebook.id)
@@ -107,6 +154,7 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
     };
   }, [notebook.id, refresh]);
 
+  // Memuat ulang daftar catatan.
   const refreshNotes = useCallback(() => {
     tauriApi
       .listNotes(notebook.id)
@@ -127,6 +175,39 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
     };
   }, [notebook.id, refreshNotes]);
 
+  // Memuat ulang daftar output Studio.
+  const refreshOutputs = useCallback(() => {
+    tauriApi
+      .listStudioOutputs(notebook.id)
+      .then(setOutputs)
+      .catch((reason) => setError(String(reason)));
+  }, [notebook.id]);
+
+  useEffect(() => {
+    refreshOutputs();
+    let unlisten: (() => void) | undefined;
+    let active = true;
+    void tauriApi
+      .onStudioChanged((notebookId) => notebookId === notebook.id && refreshOutputs())
+      .then((stop) => (active ? (unlisten = stop) : stop()));
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [notebook.id, refreshOutputs]);
+
+  // Membuat output Studio dengan pilihan Customize terakhir.
+  const generate = async (kind: studioType) => {
+    try {
+      await tauriApi.generateStudio(notebook.id, kind, await tauriApi.getStudioOptions(notebook.id, kind));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  // Menjalankan aksi output Studio dan menampilkan error-nya.
+  const runStudioAction = (action: Promise<void>) => void action.catch((reason) => setError(String(reason)));
+
   const savedMessageIds = useMemo(
     () => new Set(notes.flatMap((item) => (item.originMessageId ? [item.originMessageId] : []))),
     [notes],
@@ -136,13 +217,17 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
 
   const viewed = sources.find((source) => source.id === viewing);
   const usableSourceCount = sources.filter((source) => source.status === "ready" && source.isSelected).length;
+  const withoutGuide = sources.filter((source) => source.status === "summarizing" && source.isSelected).length;
+  const studioBlocked = usableSourceCount + withoutGuide === 0 ? t("studio.noSources") : null;
+  const shownOutput = outputs.find((output) => output.id === openOutput && output.status === "ready");
 
+  // Membuka sumber di viewer tanpa sorotan.
   const openSource = (sourceId: string | null) => {
     setCited(null);
     setViewing(sourceId);
   };
 
-  // Sitasi membuka passage di viewer (layar 09); sumber yang sudah dihapus ditampilkan dari kutipan tersimpan.
+  // Membuka passage sitasi di viewer, atau kutipan tersimpan jika sumbernya sudah dihapus.
   const openCitation = (citation: chatCitation) => {
     if (citation.sourceId === null || citation.charStart === null || citation.charEnd === null) {
       setDeletedCitation(citation);
@@ -170,7 +255,6 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
             <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} disabled />
           </PanelHeader>
         )}
-        {/* Layar 09: tombol Add dan Discover disembunyikan selama viewer terbuka. */}
         {!viewed && (
           <div className={styles.sourceActions}>
             <Button icon="plus" onClick={() => setAdding(true)}>
@@ -209,8 +293,20 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
         )}
       </section>
 
+      {shownOutput && (
+        <section className={styles.panel} aria-label={t("studio.reports")}>
+          <ReportView
+            key={shownOutput.id}
+            outputId={shownOutput.id}
+            modelName={modelName}
+            onClose={() => setOpenOutput(null)}
+            onOpenCitation={openCitation}
+            onCustomize={(template) => setCustomizing({ kind: "report", template })}
+          />
+        </section>
+      )}
       <ChatPanel
-        className={styles.panel}
+        className={shownOutput ? `${styles.panel} ${styles.hidden}` : styles.panel}
         notebookId={notebook.id}
         usableSourceCount={usableSourceCount}
         modelName={modelName}
@@ -234,7 +330,13 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
             </PanelHeader>
             <div className={styles.studioGrid}>
               {studioTiles.map((tile) => (
-                <StudioTile key={tile.key} tile={tile} />
+                <StudioTile
+                  key={tile.key}
+                  tile={tile}
+                  blocked={studioBlocked}
+                  onGenerate={() => tile.kind && void generate(tile.kind)}
+                  onCustomize={() => tile.kind && setCustomizing({ kind: tile.kind })}
+                />
               ))}
             </div>
             <div className={styles.notesHeader}>
@@ -243,15 +345,41 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
                 {t("notebook.addNote")}
               </Button>
             </div>
-            {notes.length === 0 ? (
+            {notes.length + outputs.length === 0 ? (
               <p className={styles.empty}>{t("notebook.notesEmpty")}</p>
             ) : (
-              <NotesList notes={notes} onOpen={setOpenNote} />
+              <NotesList
+                notes={notes}
+                onOpen={setOpenNote}
+                outputs={outputs}
+                renderOutput={(output) => (
+                  <StudioOutputCard
+                    output={output}
+                    withoutGuide={withoutGuide}
+                    onOpen={() => setOpenOutput(output.id)}
+                    onRetry={() => runStudioAction(tauriApi.retryStudioOutput(output.id))}
+                    onDelete={() => runStudioAction(tauriApi.deleteStudioOutput(output.id))}
+                  />
+                )}
+              />
             )}
           </>
         )}
       </section>
       {adding && <AddSourcesDialog notebookId={notebook.id} onClose={() => setAdding(false)} />}
+      {customizing && (
+        <CustomizeDialog
+          notebookId={notebook.id}
+          kind={customizing.kind}
+          initialTemplate={customizing.template}
+          withoutGuide={withoutGuide}
+          onClose={() => setCustomizing(null)}
+          onGenerated={() => {
+            setCustomizing(null);
+            setOpenOutput(null);
+          }}
+        />
+      )}
       {deletedCitation && (
         <Modal
           title={t("chat.deletedTitle")}

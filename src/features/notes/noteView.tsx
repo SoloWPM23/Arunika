@@ -1,6 +1,4 @@
-// Catatan yang dibuka di panel Studio. Catatan tulisan diedit sebagai Markdown dan disimpan otomatis
-// (NTE-01); saved response hanya dibaca, dengan sitasi yang bisa diklik (NTE-02). Keduanya bisa
-// dijadikan sumber (NTE-04) atau dihapus.
+// Catatan yang dibuka di panel Studio: editor catatan manual dengan autosave, atau tampilan saved response.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/button";
@@ -11,20 +9,22 @@ import { AnswerText } from "../chat/answerText";
 import { noteKindIcon } from "./notesList";
 import styles from "./noteView.module.css";
 
-/** Jeda setelah pengguna berhenti mengetik sebelum catatan disimpan. */
+// Jeda setelah pengguna berhenti mengetik sebelum catatan disimpan.
 export const autosaveDelayMs = 800;
 
+// Isi catatan yang menunggu disimpan.
 type draft = { title: string; content: string };
+// Status penyimpanan catatan.
 type saveState = "idle" | "saving" | "saved" | { error: string };
 
 type noteViewProps = {
   notebookId: string;
-  /** null untuk catatan baru yang belum tersimpan. */
   note: note | null;
   onClose: () => void;
   onOpenCitation: (citation: chatCitation) => void;
 };
 
+// Editor atau tampilan satu catatan beserta Convert to source dan Delete.
 export function NoteView({ notebookId, note, onClose, onOpenCitation }: noteViewProps) {
   const { t } = useTranslation();
   const editable = note === null || note.kind === "manual";
@@ -36,9 +36,9 @@ export function NoteView({ notebookId, note, onClose, onOpenCitation }: noteView
   const noteId = useRef(note?.id ?? null);
   const pending = useRef<draft | null>(null);
   const timer = useRef<number | undefined>(undefined);
-  // Penyimpanan dirantai agar catatan baru tidak dibuat dua kali saat dua penyimpanan berdekatan.
   const chain = useRef<Promise<void>>(Promise.resolve());
 
+  // Menyimpan draft yang tertunda secara berurutan, membuat catatan baru jika belum ada.
   const flush = () => {
     window.clearTimeout(timer.current);
     const next = pending.current;
@@ -61,6 +61,7 @@ export function NoteView({ notebookId, note, onClose, onOpenCitation }: noteView
     return chain.current;
   };
 
+  // Menerapkan perubahan dan menjadwalkan autosave.
   const change = (next: draft) => {
     setTitle(next.title);
     setContent(next.content);
@@ -70,16 +71,17 @@ export function NoteView({ notebookId, note, onClose, onOpenCitation }: noteView
     timer.current = window.setTimeout(() => void flush(), autosaveDelayMs);
   };
 
-  // Perubahan yang belum tersimpan ditulis saat editor ditutup, termasuk saat pindah notebook.
   const flushRef = useRef(flush);
   flushRef.current = flush;
   useEffect(() => () => void flushRef.current(), []);
 
+  // Menyimpan draft lalu menutup catatan.
   const close = async () => {
     await flush();
     onClose();
   };
 
+  // Menyimpan draft lalu menjadikan catatan sumber baru.
   const convert = async () => {
     setNotice(null);
     await flush();
@@ -95,6 +97,7 @@ export function NoteView({ notebookId, note, onClose, onOpenCitation }: noteView
     }
   };
 
+  // Membatalkan autosave, menunggu penyimpanan yang berjalan, lalu menghapus catatan.
   const remove = async () => {
     setDeleting(false);
     window.clearTimeout(timer.current);

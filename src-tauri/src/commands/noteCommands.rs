@@ -1,6 +1,4 @@
-//! Command Notes (NTE-01 sampai NTE-04). Perubahan catatan dilaporkan ke webview lewat event
-//! `notesChanged`, sehingga panel Notes dan tombol Save to note di chat ikut diperbarui.
-
+//! Command Tauri untuk Notes, dengan event notesChanged setiap kali catatan berubah.
 use super::sourceCommands::{addResult, addTextSource};
 use crate::chat::cleanCitations;
 use crate::clock::nowMillis;
@@ -9,19 +7,23 @@ use crate::{appState, withConnection};
 use serde_json::json;
 use tauri::{AppHandle, Emitter};
 
+/// Mengubah error menjadi teks.
 fn toText(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Mengirim event notesChanged untuk notebook.
 fn emitNotesChanged(app: &AppHandle, notebookId: &str) {
     let _ = app.emit("notesChanged", json!({"notebookId": notebookId}));
 }
 
+/// Mengambil daftar catatan notebook.
 #[tauri::command]
 pub async fn listNotes(state: tauri::State<'_, appState>, notebookId: String) -> Result<Vec<note>, String> {
     withConnection(&state, |conn, _| notes::listNotes(conn, &notebookId).map_err(toText))
 }
 
+/// Membuat catatan manual.
 #[tauri::command]
 pub async fn createNote(
     app: AppHandle,
@@ -36,6 +38,7 @@ pub async fn createNote(
     Ok(created)
 }
 
+/// Menyimpan perubahan catatan.
 #[tauri::command]
 pub async fn updateNote(
     app: AppHandle,
@@ -49,7 +52,7 @@ pub async fn updateNote(
     Ok(updated)
 }
 
-/// Konfirmasi ditanyakan UI sebelum command ini dipanggil.
+/// Menghapus catatan.
 #[tauri::command]
 pub async fn deleteNote(app: AppHandle, state: tauri::State<'_, appState>, noteId: String) -> Result<(), String> {
     let notebookId = withConnection(&state, |conn, _| notes::deleteNote(conn, &noteId, nowMillis()).map_err(toText))?;
@@ -59,7 +62,7 @@ pub async fn deleteNote(app: AppHandle, state: tauri::State<'_, appState>, noteI
     Ok(())
 }
 
-/// Save to note (NTE-02).
+/// Menyimpan jawaban chat sebagai catatan.
 #[tauri::command]
 pub async fn saveResponseToNote(app: AppHandle, state: tauri::State<'_, appState>, messageId: String) -> Result<note, String> {
     let id = uuid::Uuid::now_v7().to_string();
@@ -68,8 +71,7 @@ pub async fn saveResponseToNote(app: AppHandle, state: tauri::State<'_, appState
     Ok(saved)
 }
 
-/// Convert to source (NTE-04, Architecture.md 7.5). Nomor sitasi saved response dibuang, karena
-/// tidak berarti apa-apa di luar catatan.
+/// Menjadikan catatan sumber baru, dengan nomor sitasi dibuang dari saved response.
 #[tauri::command]
 pub async fn convertNoteToSource(app: AppHandle, state: tauri::State<'_, appState>, noteId: String) -> Result<addResult, String> {
     let saved = withConnection(&state, |conn, _| notes::getNote(conn, &noteId).map_err(toText))?.ok_or("note not found")?;

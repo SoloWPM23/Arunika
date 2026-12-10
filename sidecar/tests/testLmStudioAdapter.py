@@ -1,3 +1,4 @@
+# Tes adapter LM Studio dengan transport HTTP tiruan.
 import asyncio
 import json
 import os
@@ -8,9 +9,11 @@ import pytest
 from arunikaSidecar.lmStudioAdapter import lmStudioAdapter
 from arunikaSidecar.rpcServer import rpcError
 
+# Prefiks embedding nomic.
 nomicPrefixes = {"document": "search_document: ", "query": "search_query: "}
 
 
+# Membuat adapter dengan transport tiruan.
 def makeAdapter(handler) -> lmStudioAdapter:
     return lmStudioAdapter(
         "http://127.0.0.1:505/",
@@ -21,18 +24,22 @@ def makeAdapter(handler) -> lmStudioAdapter:
     )
 
 
+# Menyusun body server-sent events.
 def sse(*events: dict) -> bytes:
     lines = [f"data: {json.dumps(event)}\n\n" for event in events]
     return ("".join(lines) + "data: [DONE]\n\n").encode()
 
 
+# Membuat event delta chat.
 def delta(**fields) -> dict:
     return {"choices": [{"index": 0, "delta": fields}]}
 
 
+# Chat streaming memisahkan reasoning dan konten.
 def testChatStreamSeparatesReasoningAndContent():
     seen = {}
 
+    # Mengembalikan stream reasoning dan konten.
     def handler(request: httpx.Request) -> httpx.Response:
         seen["body"] = json.loads(request.content)
         stream = sse(
@@ -45,6 +52,7 @@ def testChatStreamSeparatesReasoningAndContent():
         )
         return httpx.Response(200, content=stream, headers={"content-type": "text/event-stream"})
 
+    # Membaca seluruh stream.
     async def run():
         adapter = makeAdapter(handler)
         parts = [
@@ -68,6 +76,7 @@ def testChatStreamSeparatesReasoningAndContent():
     assert seen["body"]["temperature"] == 0.2
 
 
+# Output JSON mengirim skema strict dan mem-parse konten.
 def testChatJsonSendsStrictSchemaAndParsesContent():
     schema = {
         "type": "object",
@@ -76,6 +85,7 @@ def testChatJsonSendsStrictSchemaAndParsesContent():
     }
     seen = {}
 
+    # Mencatat body request dan mengembalikan konten JSON.
     def handler(request: httpx.Request) -> httpx.Response:
         seen["body"] = json.loads(request.content)
         message = {"role": "assistant", "content": '{"questions": ["a", "b"]}'}
@@ -83,6 +93,7 @@ def testChatJsonSendsStrictSchemaAndParsesContent():
             200, json={"choices": [{"message": message, "finish_reason": "stop"}]}
         )
 
+    # Menjalankan chatJson.
     async def run():
         adapter = makeAdapter(handler)
         result = await adapter.chatJson([{"role": "user", "content": "q"}], schema, "suggestions")
@@ -100,10 +111,13 @@ def testChatJsonSendsStrictSchemaAndParsesContent():
     assert "stream" not in seen["body"]
 
 
+# Output JSON yang tidak valid ditolak.
 def testChatJsonRejectsInvalidJson():
+    # Mengembalikan konten yang bukan JSON.
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"choices": [{"message": {"content": "not json"}}]})
 
+    # Menjalankan chatJson.
     async def run():
         adapter = makeAdapter(handler)
         try:
@@ -116,15 +130,18 @@ def testChatJsonRejectsInvalidJson():
     assert raised.value.kind == "invalidStructuredOutput"
 
 
+# Embedding menambah prefiks per jenis dan menjaga urutan.
 def testEmbedAddsPrefixPerKindAndKeepsOrder():
     seen = []
 
+    # Mengembalikan vektor dengan urutan indeks terbalik.
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         seen.append(body)
         data = [{"index": i, "embedding": [float(i), 0.5]} for i in range(len(body["input"]))]
         return httpx.Response(200, json={"data": list(reversed(data))})
 
+    # Menjalankan embed untuk kedua jenis.
     async def run():
         adapter = makeAdapter(handler)
         documents = await adapter.embed(["alpha", "beta"], "document")
@@ -140,13 +157,16 @@ def testEmbedAddsPrefixPerKindAndKeepsOrder():
     assert seen[0]["model"] == "text-embedding-nomic-embed-text-v1.5"
 
 
+# Embedding tanpa prefiks mengirim teks apa adanya.
 def testEmbedWithoutPrefixesSendsTextAsIs():
     seen = []
 
+    # Mencatat input embedding.
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(json.loads(request.content))
         return httpx.Response(200, json={"data": [{"index": 0, "embedding": [1.0]}]})
 
+    # Menjalankan embed.
     async def run():
         adapter = lmStudioAdapter(
             "http://x", "chat", "bge", None, transport=httpx.MockTransport(handler)
@@ -158,6 +178,7 @@ def testEmbedWithoutPrefixesSendsTextAsIs():
     assert seen[0]["input"] == ["alpha"]
 
 
+# Status HTTP gagal dipetakan ke jenis error.
 @pytest.mark.parametrize(
     ("status", "body", "kind"),
     [
@@ -171,9 +192,11 @@ def testEmbedWithoutPrefixesSendsTextAsIs():
     ],
 )
 def testHttpErrorsMapToKinds(status, body, kind):
+    # Mengembalikan status dan body yang diuji.
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, json=body)
 
+    # Menjalankan embed.
     async def run():
         adapter = makeAdapter(handler)
         try:
@@ -186,10 +209,13 @@ def testHttpErrorsMapToKinds(status, body, kind):
     assert raised.value.kind == kind
 
 
+# Server yang tidak terjangkau berarti runtimeUnavailable.
 def testUnreachableServerIsRuntimeUnavailable():
+    # Melempar error koneksi.
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
+    # Membaca chat stream.
     async def run():
         adapter = makeAdapter(handler)
         try:
@@ -202,20 +228,23 @@ def testUnreachableServerIsRuntimeUnavailable():
     assert raised.value.kind == "runtimeUnavailable"
 
 
+# Stream yang mengirim satu token lalu terputus.
 class brokenStream(httpx.AsyncByteStream):
-    """Mengirim satu token, lalu koneksi terputus (misalnya server LM Studio dimatikan)."""
-
+    # Mengirim satu event lalu melempar error koneksi.
     async def __aiter__(self):
         yield b'data: {"choices":[{"delta":{"content":"Partial"}}]}\n\n'
         raise httpx.ReadError("connection closed")
 
 
+# Koneksi terputus di tengah stream berarti runtimeUnavailable.
 def testConnectionLostMidStreamIsRuntimeUnavailable():
+    # Mengembalikan stream yang terputus.
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, stream=brokenStream())
 
     received = []
 
+    # Membaca stream sampai error.
     async def run():
         adapter = makeAdapter(handler)
         try:
@@ -230,19 +259,22 @@ def testConnectionLostMidStreamIsRuntimeUnavailable():
     assert received == [("content", "Partial")]
 
 
+# Adapter mengabaikan pengaturan proxy dari environment.
 def testIgnoresProxySettingsFromEnvironment(monkeypatch):
-    # NFR-SEC-01: koneksi hanya boleh langsung ke URL runtime, tidak lewat proxy sistem.
     monkeypatch.setenv("HTTP_PROXY", "http://proxy.example:8080")
     adapter = lmStudioAdapter("http://127.0.0.1:505", "chat", "embed")
     assert adapter.client.trust_env is False
     asyncio.run(adapter.close())
 
 
+# URL LM Studio untuk tes integrasi.
 integrationUrl = os.environ.get("ARUNIKA_LMSTUDIO_URL", "http://127.0.0.1:505")
 
 
+# Adapter terhadap LM Studio yang berjalan.
 @pytest.mark.integration
 def testAgainstRunningLmStudio():
+    # Menjalankan daftar model, chat, dan embedding.
     async def run():
         adapter = lmStudioAdapter(
             integrationUrl,

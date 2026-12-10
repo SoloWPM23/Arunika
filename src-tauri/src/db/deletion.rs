@@ -1,19 +1,18 @@
-//! Penghapusan permanen notebook dan sumber (Schema.md bagian 4).
-//! Hanya mengubah database. File dihapus pemanggil setelah transaksi berhasil.
-
+//! Penghapusan permanen notebook dan sumber beserta vektornya.
 use super::dbError;
 use super::vectorTable::vectorTableDimension;
 use rusqlite::{params, Connection, OptionalExtension};
 
+/// File sumber yang perlu dihapus setelah barisnya terhapus.
 #[derive(Debug)]
 pub struct deletedSourceFile {
     pub notebookId: String,
     pub storedFileName: String,
 }
 
+/// Menghapus vektor dan baris notebook dalam satu transaksi.
 pub fn deleteNotebook(conn: &mut Connection, notebookId: &str) -> Result<bool, dbError> {
     let transaction = conn.transaction()?;
-    // chunkVectors adalah virtual table tanpa foreign key, jadi dihapus eksplisit.
     if vectorTableDimension(&transaction)?.is_some() {
         transaction.execute("DELETE FROM chunkVectors WHERE notebookId = ?1", params![notebookId])?;
     }
@@ -22,6 +21,7 @@ pub fn deleteNotebook(conn: &mut Connection, notebookId: &str) -> Result<bool, d
     Ok(removed > 0)
 }
 
+/// Menghapus vektor dan baris sumber, lalu mengembalikan file yang perlu dihapus.
 pub fn deleteSource(
     conn: &mut Connection,
     sourceId: &str,
@@ -50,6 +50,7 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate, vectorTable::ensureVectorTable};
 
+    /// SQL data contoh untuk tes.
     const seedSql: &str = "
         INSERT INTO notebooks (id, title, createdAt, updatedAt) VALUES
           ('n1', 'One', 0, 0), ('n2', 'Two', 0, 0);
@@ -81,6 +82,7 @@ mod tests {
           VALUES ('j1', 'ingestSource', 'n1', 's1', 0);
     ";
 
+    /// Membuat database berisi data contoh, dengan atau tanpa tabel vektor.
     fn seeded(dir: &tempfile::TempDir, withVectors: bool) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
@@ -100,10 +102,12 @@ mod tests {
         conn
     }
 
+    /// Menjalankan query hitung.
     fn count(conn: &Connection, sql: &str) -> i64 {
         conn.query_row(sql, [], |r| r.get(0)).unwrap()
     }
 
+    /// Hapus sumber menyimpan sitasi dan menghapus data turunannya.
     #[test]
     fn deleteSourceKeepsCitationsAndRemovesDependents() {
         let dir = tempfile::tempdir().unwrap();
@@ -120,7 +124,6 @@ mod tests {
         assert_eq!(count(&conn, "SELECT count(*) FROM chunkVectors"), 2);
         assert_eq!(count(&conn, "SELECT count(*) FROM jobs"), 0);
         assert_eq!(count(&conn, "SELECT count(*) FROM studioOutputSources"), 1);
-        // Sitasi tetap ada dengan chunkId NULL, judul dan kutipan dipertahankan (Schema.md 3.6).
         for table in ["messageCitations", "noteCitations", "studioCitations"] {
             let (chunkId, excerpt): (Option<i64>, String) = conn
                 .query_row(&format!("SELECT chunkId, excerpt FROM {table}"), [], |r| {
@@ -132,6 +135,7 @@ mod tests {
         }
     }
 
+    /// Hapus notebook menghapus turunannya dan tidak menyentuh notebook lain.
     #[test]
     fn deleteNotebookCascadesAndKeepsOtherNotebooks() {
         let dir = tempfile::tempdir().unwrap();
@@ -150,6 +154,7 @@ mod tests {
         assert_eq!(count(&conn, "SELECT count(*) FROM chunksFts WHERE chunksFts MATCH 'gammaword'"), 1);
     }
 
+    /// Penghapusan berjalan sebelum tabel vektor ada.
     #[test]
     fn deletesWorkBeforeVectorTableExists() {
         let dir = tempfile::tempdir().unwrap();
@@ -158,6 +163,7 @@ mod tests {
         assert!(deleteNotebook(&mut conn, "n2").unwrap());
     }
 
+    /// Baris yang tidak ada dilaporkan tidak terhapus.
     #[test]
     fn missingRowsReportNothingDeleted() {
         let dir = tempfile::tempdir().unwrap();

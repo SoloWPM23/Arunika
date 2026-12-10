@@ -1,0 +1,62 @@
+/* Gaya kartu output Studio yang sedang dibuat atau gagal. */
+.generating,
+.failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: 12px;
+}
+
+.generating {
+  background: var(--accent-subtle);
+}
+
+.failed {
+  border: 1px solid var(--border-default);
+  background: var(--status-danger-subtle);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--accent-on-subtle);
+}
+
+.title,
+.failedTitle {
+  font: 600 14px/20px var(--font-family);
+}
+
+.failed .row {
+  color: var(--status-danger);
+}
+
+.detail {
+  color: var(--text-secondary);
+  font: 400 12px/18px var(--font-family);
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+}
+
+.value {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent-default);
+  transition: width 0.3s ease;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

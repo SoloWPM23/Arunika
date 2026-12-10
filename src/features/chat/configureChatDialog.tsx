@@ -1,4 +1,4 @@
-// Configure chat (layar 08, CHT-13): gaya, panjang jawaban, dan bahasa output per notebook.
+// Dialog Configure chat: gaya, panjang jawaban, dan bahasa output per notebook.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -7,18 +7,21 @@ import { Modal } from "../../components/modal";
 import { tauriApi, type chatConfig, type chatStyle, type responseLength, type uiLanguage } from "../../lib/tauriApi";
 import styles from "./configureChatDialog.module.css";
 
+// Pilihan gaya jawaban.
 const styleOptions: { value: chatStyle; key: string }[] = [
   { value: "default", key: "Default" },
   { value: "learningGuide", key: "LearningGuide" },
   { value: "custom", key: "Custom" },
 ];
+// Pilihan panjang jawaban.
 const lengths: { value: responseLength; key: string }[] = [
   { value: "shorter", key: "Shorter" },
   { value: "default", key: "Default" },
   { value: "longer", key: "Longer" },
 ];
-/** Nama grup radio gaya percakapan. */
+// Nama grup radio gaya jawaban.
 const styleGroup = "chatStyle";
+// Pilihan bahasa output.
 const languages: { value: uiLanguage; key: string }[] = [
   { value: "en", key: "En" },
   { value: "id", key: "Id" },
@@ -26,6 +29,7 @@ const languages: { value: uiLanguage; key: string }[] = [
 
 type configureChatDialogProps = { notebookId: string; onClose: () => void };
 
+// Dialog konfigurasi chat notebook.
 export function ConfigureChatDialog({ notebookId, onClose }: configureChatDialogProps) {
   const { t } = useTranslation();
   const [config, setConfig] = useState<chatConfig | null>(null);
@@ -41,6 +45,7 @@ export function ConfigureChatDialog({ notebookId, onClose }: configureChatDialog
 
   const customMissing = config?.style === "custom" && !config.customPrompt?.trim();
 
+  // Menyimpan konfigurasi lalu menutup dialog.
   const save = async () => {
     if (!config) return;
     setSaving(true);

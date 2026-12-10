@@ -1,9 +1,10 @@
+// Tes komponen Modal.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { Modal } from "./modal";
 
-// Pemakai Modal biasanya mengirim onClose sebagai arrow function baru di setiap render.
+// Dialog uji yang mengirim onClose baru di setiap render.
 function RenameDialog({ onClose }: { onClose: () => void }) {
   const [value, setValue] = useState("");
   return (

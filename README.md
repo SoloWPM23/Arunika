@@ -20,10 +20,11 @@ What works today:
 - Source viewer: the guide, the extracted text, and the passage a citation points to, highlighted.
 - Chat: answers that cite numbered passages you can click, a collapsible view of the model's reasoning while it answers, Stop and Regenerate, suggested follow-up questions, and per-notebook settings for style, answer length, and output language (English or Indonesian).
 - Notes: write your own notes in Markdown, save a chat answer together with its citations, and turn any note into a source.
+- Studio reports: a briefing doc, a study guide, or a report you describe, written in the background from your selected sources with clickable citations. Reports can be copied or exported as Markdown.
 - LM Studio control: Arunika can start the LM Studio server when it opens, keep your models loaded, and unload them when it closes. You can turn this off in Settings > General.
 - English and Indonesian interface, light and dark themes.
 
-Not built yet: Studio (reports, flashcards, quizzes, mind maps), notebook export and import, and the Windows installer. Features planned for later versions appear in the interface as locked and marked "Under development".
+Not built yet: the rest of Studio (flashcards, quizzes, mind maps), notebook export and import, and the Windows installer. Features planned for later versions appear in the interface as locked and marked "Under development".
 
 ## What you need
 

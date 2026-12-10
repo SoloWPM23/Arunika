@@ -1,4 +1,4 @@
-/* Ukuran mengikuti layar 16: menu 240px, jarak 48px, konten 760px. */
+/* Gaya layar Settings dan menu sampingnya. */
 .layout {
   display: grid;
   grid-template-columns: 240px minmax(0, 760px);

@@ -1,8 +1,4 @@
-//! Ingest ujung ke ujung dengan sidecar dan LM Studio sungguhan, sekaligus benchmark
-//! NFR-PERF-02 (siap dicari) dan NFR-PERF-03 (source guide).
-//! Jalankan: `cargo test --test ingestEndToEnd -- --ignored --nocapture`.
-//! `ARUNIKA_BENCH_PDF` boleh menunjuk PDF 50 halaman untuk benchmark.
-
+//! Tes integrasi ingest dengan sidecar dan LM Studio sungguhan.
 #![allow(non_snake_case, non_upper_case_globals)]
 
 use arunikaLib::aiGate::aiGate;
@@ -20,16 +16,20 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// Model embedding untuk tes integrasi.
 const embeddingModel: &str = "text-embedding-nomic-embed-text-v1.5";
 
+/// Folder akar repo.
 fn repoRoot() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")
 }
 
+/// Waktu sekarang dalam milidetik.
 fn now() -> i64 {
     arunikaLib::clock::nowMillis()
 }
 
+/// Fixture eval di-ingest sampai ready dengan sidecar dan LM Studio sungguhan.
 #[tokio::test]
 #[ignore = "butuh LM Studio yang menyala dengan gemma-4-e2b dan nomic-embed-text-v1.5"]
 async fn ingestsEvalFixturesWithRealSidecarAndLmStudio() {

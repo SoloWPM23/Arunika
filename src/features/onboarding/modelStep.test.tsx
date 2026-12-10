@@ -1,11 +1,14 @@
+// Tes langkah onboarding pemilihan model.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { runtimeModel, runtimeOverview } from "../../lib/tauriApi";
 import { ModelStep } from "./modelStep";
 
+// Tiruan tauriApi untuk langkah model.
 const api = vi.hoisted(() => ({ detectRuntime: vi.fn(), saveRuntimeSettings: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Membuat model contoh.
 const model = (key: string, kind: "llm" | "embedding", extra: Partial<runtimeModel> = {}): runtimeModel => ({
   key,
   displayName: key,
@@ -21,6 +24,7 @@ const model = (key: string, kind: "llm" | "embedding", extra: Partial<runtimeMod
   ...extra,
 });
 
+// Membuat hasil deteksi runtime contoh.
 const overview = (extra: Partial<runtimeOverview> = {}): runtimeOverview => ({
   baseUrl: "http://127.0.0.1:505",
   status: "connected",

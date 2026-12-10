@@ -1,20 +1,21 @@
-//! Kendali LM Studio di komputer yang sama (Milestone 6A): load dan unload model lewat
-//! REST API v1, serta menyalakan dan mematikan server lewat CLI `lms`.
-//! Perilaku API yang dipakai di sini diverifikasi langsung pada LM Studio 0.4.15 (Plan.md Milestone 6).
-
+//! Kendali LM Studio di komputer yang sama: load dan unload lewat REST API, server lewat CLI lms.
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use url::Url;
 
+/// Batas waktu mengambil daftar model.
 const listTimeout: Duration = Duration::from_secs(5);
-/// Load menunggu sampai model selesai dimuat; model besar dari disk bisa butuh beberapa menit.
+/// Batas waktu memuat model.
 const loadTimeout: Duration = Duration::from_secs(300);
+/// Batas waktu melepas model.
 const unloadTimeout: Duration = Duration::from_secs(10);
-/// `lms server start` yang juga menyalakan LM Studio butuh sekitar 12 detik di mesin uji.
+/// Batas waktu menyalakan server.
 const serverStartTimeout: Duration = Duration::from_secs(90);
+/// Batas waktu mematikan server.
 const serverStopTimeout: Duration = Duration::from_secs(15);
 
+/// Instance model yang sedang dimuat.
 #[derive(Debug, Clone, PartialEq)]
 pub struct loadedInstance {
     pub modelKey: String,
@@ -22,15 +23,15 @@ pub struct loadedInstance {
     pub contextLength: Option<u64>,
 }
 
-/// Isi `GET /api/v1/models` yang dipakai kendali runtime.
+/// Instance termuat dan nama tampilan model dari LM Studio.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct modelsState {
     pub instances: Vec<loadedInstance>,
-    /// Pasangan key dan nama tampilan semua model yang terpasang.
     pub displayNames: Vec<(String, String)>,
 }
 
 impl modelsState {
+    /// Mengembalikan nama tampilan model, atau key-nya jika tidak ada.
     pub fn displayName(&self, modelKey: &str) -> String {
         self.displayNames
             .iter()
@@ -39,12 +40,14 @@ impl modelsState {
     }
 }
 
+/// Respons daftar model LM Studio.
 #[derive(Deserialize)]
 struct modelsResponse {
     models: Vec<rawModel>,
 }
 
 #[derive(Deserialize)]
+/// Model di respons LM Studio.
 struct rawModel {
     key: String,
     display_name: Option<String>,
@@ -53,17 +56,19 @@ struct rawModel {
 }
 
 #[derive(Deserialize)]
+/// Instance di respons LM Studio.
 struct rawInstance {
     id: String,
     config: Option<rawConfig>,
 }
 
 #[derive(Deserialize)]
+/// Konfigurasi instance di respons LM Studio.
 struct rawConfig {
     context_length: Option<u64>,
 }
 
-/// Mengurai instance yang sedang dimuat dan nama tampilan model dari `GET /api/v1/models`.
+/// Mengurai instance termuat dan nama tampilan dari respons daftar model.
 pub fn parseModelsState(body: &str) -> Result<modelsState, String> {
     let parsed: modelsResponse =
         serde_json::from_str(body).map_err(|error| format!("unexpected response from LM Studio: {error}"))?;
@@ -80,14 +85,13 @@ pub fn parseModelsState(body: &str) -> Result<modelsState, String> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+/// Aksi load atau unload model.
 pub enum modelAction {
     unload { instanceId: String },
     load { modelKey: String, contextLength: Option<u32> },
 }
 
-/// Langkah agar tepat satu instance `modelKey` termuat. Jika `contextLength` diisi, instance dengan
-/// context lain dianggap tidak cocok. Memuat model yang sudah termuat membuat instance kedua (`<key>:2`),
-/// jadi instance yang cocok dipakai ulang dan sisanya dilepas.
+/// Menyusun aksi agar tepat satu instance model termuat dengan context yang diminta.
 pub fn planEnsure(instances: &[loadedInstance], modelKey: &str, contextLength: Option<u32>) -> Vec<modelAction> {
     let own: Vec<&loadedInstance> = instances.iter().filter(|instance| instance.modelKey == modelKey).collect();
     let keep = own
@@ -105,7 +109,7 @@ pub fn planEnsure(instances: &[loadedInstance], modelKey: &str, contextLength: O
     actions
 }
 
-/// Langkah untuk melepas semua instance `modelKey`.
+/// Menyusun aksi untuk melepas semua instance model.
 pub fn planRelease(instances: &[loadedInstance], modelKey: &str) -> Vec<modelAction> {
     instances
         .iter()
@@ -114,21 +118,21 @@ pub fn planRelease(instances: &[loadedInstance], modelKey: &str) -> Vec<modelAct
         .collect()
 }
 
+/// Ketersediaan kendali otomatis LM Studio.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum controlAvailability {
     available,
-    /// CLI `lms` tidak ditemukan di komputer ini.
     noLms,
-    /// Runtime berada di komputer lain di jaringan lokal.
     remoteRuntime,
 }
 
-/// Lokasi CLI `lms` bawaan LM Studio.
+/// Mencari CLI lms bawaan LM Studio.
 pub fn lmsPath() -> Option<PathBuf> {
     let path = dirs::home_dir()?.join(".lmstudio").join("bin").join(if cfg!(windows) { "lms.exe" } else { "lms" });
     path.is_file().then_some(path)
 }
 
+/// Memeriksa apakah URL runtime menunjuk ke komputer ini.
 pub fn isLocalRuntime(baseUrl: &str) -> bool {
     match Url::parse(baseUrl).ok().and_then(|url| url.host_str().map(str::to_string)) {
         Some(host) => matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1"),
@@ -136,6 +140,7 @@ pub fn isLocalRuntime(baseUrl: &str) -> bool {
     }
 }
 
+/// Menentukan ketersediaan kendali dari keberadaan lms dan lokasi runtime.
 pub fn availability(baseUrl: Option<&str>, lms: Option<&Path>) -> controlAvailability {
     if lms.is_none() {
         controlAvailability::noLms
@@ -146,16 +151,17 @@ pub fn availability(baseUrl: Option<&str>, lms: Option<&Path>) -> controlAvailab
     }
 }
 
+/// Mengambil port dari URL runtime.
 fn portOf(baseUrl: &str) -> Option<u16> {
     Url::parse(baseUrl).ok()?.port_or_known_default()
 }
 
+/// Membuat klien HTTP tanpa proxy dengan batas waktu.
 fn client(timeout: Duration) -> Result<reqwest::Client, String> {
-    // Proxy sistem dimatikan: koneksi hanya boleh langsung ke URL runtime (NFR-SEC-01).
     reqwest::Client::builder().timeout(timeout).no_proxy().build().map_err(|error| error.to_string())
 }
 
-/// Pesan error LM Studio (`{"error":{"message":...}}`), atau status HTTP jika body tidak terbaca.
+/// Mengambil pesan error LM Studio, atau status HTTP jika body tidak terbaca.
 fn errorMessage(status: u16, body: &str) -> String {
     serde_json::from_str::<serde_json::Value>(body)
         .ok()
@@ -163,6 +169,7 @@ fn errorMessage(status: u16, body: &str) -> String {
         .unwrap_or_else(|| format!("LM Studio answered HTTP {status}"))
 }
 
+/// Mengirim POST JSON ke LM Studio.
 async fn post(baseUrl: &str, path: &str, body: serde_json::Value, timeout: Duration) -> Result<(), String> {
     let response = client(timeout)?
         .post(format!("{baseUrl}{path}"))
@@ -176,6 +183,7 @@ async fn post(baseUrl: &str, path: &str, body: serde_json::Value, timeout: Durat
     if (200..300).contains(&status) { Ok(()) } else { Err(errorMessage(status, &text)) }
 }
 
+/// Mengambil instance termuat dan nama model dari LM Studio.
 pub async fn listModels(baseUrl: &str) -> Result<modelsState, String> {
     let response = client(listTimeout)?
         .get(format!("{baseUrl}/api/v1/models"))
@@ -190,6 +198,7 @@ pub async fn listModels(baseUrl: &str) -> Result<modelsState, String> {
     parseModelsState(&text)
 }
 
+/// Menjalankan aksi load dan unload secara berurutan.
 pub async fn apply(baseUrl: &str, actions: &[modelAction]) -> Result<(), String> {
     for action in actions {
         match action {
@@ -209,12 +218,12 @@ pub async fn apply(baseUrl: &str, actions: &[modelAction]) -> Result<(), String>
     Ok(())
 }
 
-/// Menjalankan `lms` tanpa memunculkan jendela konsol.
+/// Menjalankan lms tanpa jendela konsol dengan batas waktu.
 async fn runLms(lms: &Path, args: &[&str], timeout: Duration) -> Result<String, String> {
     let mut command = tokio::process::Command::new(lms);
     command.args(args).kill_on_drop(true);
     #[cfg(windows)]
-    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    command.creation_flags(0x0800_0000);
     let output = tokio::time::timeout(timeout, command.output())
         .await
         .map_err(|_| format!("lms {} did not finish in {} seconds", args.join(" "), timeout.as_secs()))?
@@ -223,12 +232,13 @@ async fn runLms(lms: &Path, args: &[&str], timeout: Duration) -> Result<String, 
     if output.status.success() { Ok(text) } else { Err(text.trim().to_string()) }
 }
 
-/// `lms server start` juga menyalakan LM Studio (tanpa jendela) jika belum berjalan.
+/// Menyalakan server LM Studio di port URL runtime.
 pub async fn startServer(lms: &Path, baseUrl: &str) -> Result<(), String> {
     let port = portOf(baseUrl).ok_or("runtime URL has no port")?.to_string();
     runLms(lms, &["server", "start", "--port", &port], serverStartTimeout).await.map(|_| ())
 }
 
+/// Mematikan server LM Studio.
 pub async fn stopServer(lms: &Path) -> Result<(), String> {
     runLms(lms, &["server", "stop"], serverStopTimeout).await.map(|_| ())
 }
@@ -239,10 +249,12 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
 
+    /// Membuat instance termuat untuk tes.
     fn instance(key: &str, id: &str, context: u64) -> loadedInstance {
         loadedInstance { modelKey: key.into(), instanceId: id.into(), contextLength: Some(context) }
     }
 
+    /// Instance diurai beserta id dan nama model.
     #[test]
     fn parsesInstancesWithTheirIdsAndNames() {
         let body = r#"{"models":[
@@ -260,22 +272,21 @@ mod tests {
         assert!(parseModelsState(r#"{"data":[]}"#).is_err());
     }
 
+    /// Model hanya dimuat jika belum ada instance yang cocok.
     #[test]
     fn ensureLoadsOnlyWhenNoMatchingInstanceExists() {
         let load = |context| modelAction::load { modelKey: "qwen".into(), contextLength: context };
         let unload = |id: &str| modelAction::unload { instanceId: id.into() };
         assert_eq!(planEnsure(&[], "qwen", Some(8192)), [load(Some(8192))]);
         assert_eq!(planEnsure(&[instance("qwen", "qwen", 8192)], "qwen", Some(8192)), []);
-        // Context berbeda: instance lama dilepas, lalu dimuat ulang dengan context Arunika.
         assert_eq!(planEnsure(&[instance("qwen", "qwen", 4096)], "qwen", Some(8192)), [unload("qwen"), load(Some(8192))]);
-        // Instance ganda: yang cocok dipakai, sisanya dilepas.
         let doubled = [instance("qwen", "qwen", 4096), instance("qwen", "qwen:2", 8192)];
         assert_eq!(planEnsure(&doubled, "qwen", Some(8192)), [unload("qwen")]);
-        // Embedding tanpa context: instance apa pun dipakai.
         assert_eq!(planEnsure(&[instance("nomic", "nomic", 2048)], "nomic", None), []);
         assert_eq!(planEnsure(&[instance("other", "other", 2048)], "qwen", None), [load(None)]);
     }
 
+    /// Pelepasan menghapus setiap instance model.
     #[test]
     fn releaseUnloadsEveryInstanceOfTheModel() {
         let instances = [instance("qwen", "qwen", 4096), instance("qwen", "qwen:2", 8192), instance("nomic", "nomic", 2048)];
@@ -286,6 +297,7 @@ mod tests {
         assert_eq!(planRelease(&instances, "missing"), []);
     }
 
+    /// Kendali butuh lms dan runtime lokal.
     #[test]
     fn availabilityNeedsLmsAndALocalRuntime() {
         let lms = Path::new("lms.exe");
@@ -297,7 +309,7 @@ mod tests {
         assert_eq!(portOf("http://127.0.0.1:505"), Some(505));
     }
 
-    /// Server HTTP satu kali pakai yang mencatat request dan menjawab dengan status dan body tertentu.
+    /// Menjalankan server HTTP sekali pakai yang mencatat request.
     fn serveOnce(status: &'static str, body: &'static str) -> (String, std::sync::mpsc::Receiver<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
@@ -316,6 +328,7 @@ mod tests {
         (url, receiver)
     }
 
+    /// Load mengirim model dan context length.
     #[tokio::test]
     async fn loadSendsModelAndContextLength() {
         let (url, request) = serveOnce("200 OK", r#"{"type":"llm","instance_id":"qwen","status":"loaded"}"#);
@@ -325,6 +338,7 @@ mod tests {
         assert!(request.contains(r#""context_length":8192"#) && request.contains(r#""model":"qwen""#));
     }
 
+    /// Pesan error LM Studio diteruskan.
     #[tokio::test]
     async fn reportsLmStudioErrorMessages() {
         let (url, _) = serveOnce(

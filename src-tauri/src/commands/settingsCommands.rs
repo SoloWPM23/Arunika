@@ -1,10 +1,9 @@
-//! Command pengaturan UI dan pemilih folder data (SET-07, SET-08, ONB-02).
-
+//! Command Tauri untuk pengaturan UI dan pemilih folder data.
 use crate::clock::nowMillis;
 use crate::db::uiSettings::{self, getUiSettings as readUiSettings};
 use crate::{appState, lockOrRecover, withConnection};
 
-/// Sebelum folder data dikonfigurasi, pengaturan bawaan yang dipakai.
+/// Mengambil pengaturan UI, atau bawaan jika folder data belum dikonfigurasi.
 #[tauri::command]
 pub async fn getUiSettings(state: tauri::State<'_, appState>) -> Result<uiSettings::uiSettings, String> {
     if lockOrRecover(&state.data).is_none() {
@@ -13,6 +12,7 @@ pub async fn getUiSettings(state: tauri::State<'_, appState>) -> Result<uiSettin
     withConnection(&state, |conn, _| readUiSettings(conn).map_err(|e| e.to_string()))
 }
 
+/// Menyimpan pengaturan UI.
 #[tauri::command]
 pub async fn saveUiSettings(
     state: tauri::State<'_, appState>,
@@ -24,7 +24,7 @@ pub async fn saveUiSettings(
     })
 }
 
-/// Jendela pemanggil dijadikan induk, sehingga dialog modal dan aplikasi tidak bisa dipakai selama dialog terbuka.
+/// Membuka dialog pemilih folder data sebagai modal jendela pemanggil.
 #[tauri::command]
 pub async fn pickDataDir(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;

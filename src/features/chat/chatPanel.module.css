@@ -1,5 +1,4 @@
-/* Panel chat layar 03: header 56 (padding 0 12 0 20), thread padding 4 32 16 32 dengan jarak 24,
-   area input padding 8 32 14 32. */
+/* Gaya panel chat: thread, jawaban, aksi, saran pertanyaan, dan composer. */
 .header {
   display: flex;
   flex-shrink: 0;

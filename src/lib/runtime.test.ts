@@ -1,10 +1,13 @@
+// Tes antrian penyimpanan pengaturan runtime.
 import { describe, expect, it, vi } from "vitest";
 import { saveRuntimePatch } from "./runtime";
 import type { runtimeSettings } from "./tauriApi";
 
+// Tiruan tauriApi untuk pengaturan runtime.
 const api = vi.hoisted(() => ({ saveRuntimeSettings: vi.fn() }));
 vi.mock("./tauriApi", () => ({ tauriApi: api }));
 
+// Pengaturan runtime contoh.
 const base: runtimeSettings = {
   baseUrl: "http://127.0.0.1:505",
   chatModel: "qwen",
@@ -14,12 +17,11 @@ const base: runtimeSettings = {
 
 describe("saveRuntimePatch", () => {
   it("applies a quick second change on top of the first one instead of overwriting it", async () => {
+    // Penyelesai penyimpanan pertama yang ditahan.
     let finishFirst: (settings: runtimeSettings) => void = () => {};
     api.saveRuntimeSettings
       .mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)))
       .mockImplementationOnce(async (settings: runtimeSettings) => settings);
-    // Model dipilih di AppBar, lalu context diganti di Settings sebelum simpanan pertama selesai.
-    // Keduanya masih memegang pengaturan lama sebagai dasar.
     const first = saveRuntimePatch(base, { chatModel: "gemma" });
     const second = saveRuntimePatch(base, { contextWindow: 16384 });
     await vi.waitFor(() => expect(api.saveRuntimeSettings).toHaveBeenCalledTimes(1));

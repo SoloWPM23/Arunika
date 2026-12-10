@@ -1,11 +1,4 @@
-"""Chat dengan sitasi (CHT-05, CHT-06, CHT-11): `chat.answer` dan `chat.suggest`
-(Architecture.md 5.2).
-
-Jawaban di-stream lewat notifikasi `token` dengan channel `reasoning` atau `content`. Token jawaban
-ditahan selama teksnya masih bisa menjadi awal dari `NOT_FOUND`, agar UI tidak menampilkan
-penanda itu.
-"""
-
+# Method RPC chat: jawaban bersitasi yang di-stream dan saran pertanyaan lanjutan.
 import re
 
 from pydantic import BaseModel, Field, ValidationError
@@ -15,13 +8,13 @@ from arunikaSidecar.runtimeAdapter import runtimeAdapter, runtimeError
 from arunikaSidecar.runtimeConfig import runtimeState
 from arunikaSidecar.sourceGuide import languageName, maxStructuredAttempts
 
+# Penanda jawaban model saat passage tidak memuat jawaban.
 notFoundMarker = "NOT_FOUND"
 citationPattern = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
+# Pola baris jawaban yang hanya berisi penanda NOT_FOUND.
 notFoundLine = re.compile(r"^\s*NOT_FOUND\s*\.?\s*$", re.MULTILINE)
 
-# Peran dan panjang diletakkan sebelum aturan sitasi. Pada uji 2026-11-21 dengan Gemma 4 E2B,
-# urutan ini dan target panjang dengan angka membuat Learning guide diakhiri pertanyaan penuntun
-# pada 5 dari 6 jawaban (sebelumnya 1 dari 6), dan Shorter, Default, Longer berbeda nyata.
+# Instruksi peran per gaya jawaban chat.
 styleInstructions = {
     "default": "You give balanced answers for research and brainstorming.",
     "learningGuide": (
@@ -30,6 +23,7 @@ styleInstructions = {
         "that final question does not need a passage number."
     ),
 }
+# Instruksi panjang jawaban per pilihan panjang.
 lengthInstructions = {
     "shorter": "Answer in 1 to 3 sentences.",
     "default": "Answer in 3 to 5 sentences.",
@@ -40,6 +34,7 @@ lengthInstructions = {
 }
 
 
+# Menyusun instruksi peran dari prompt kustom pengguna.
 def customRole(custom: str) -> str:
     return (
         f"You play this role in every answer and never drop it: {custom} "
@@ -48,6 +43,7 @@ def customRole(custom: str) -> str:
     )
 
 
+# Menyusun system prompt chat dari gaya, panjang, dan bahasa output.
 def systemPrompt(chatConfig: dict) -> str:
     style = chatConfig.get("style") or "default"
     custom = (chatConfig.get("customPrompt") or "").strip()
@@ -73,16 +69,16 @@ def systemPrompt(chatConfig: dict) -> str:
     )
 
 
+# Menghapus penanda sitasi [n] dari teks.
 def stripCitations(text: str) -> str:
     return citationPattern.sub("", text).replace("  ", " ").strip()
 
 
+# Menyusun pesan untuk model: system prompt, riwayat, lalu passage bernomor dan pertanyaan.
 def answerMessages(
     question: str, history: list[dict], passages: list[dict], chatConfig: dict
 ) -> list[dict]:
     messages = [{"role": "system", "content": systemPrompt(chatConfig)}]
-    # Penanda [n] di riwayat menunjuk passage lama, jadi dibuang agar tidak tertukar
-    # dengan passage baru.
     for turn in history:
         content = turn["content"] if turn["role"] == "user" else stripCitations(turn["content"])
         messages.append({"role": turn["role"], "content": content})
@@ -93,6 +89,7 @@ def answerMessages(
     return messages
 
 
+# Mengambil nomor passage yang dikutip, tanpa duplikat, sesuai urutan kemunculan.
 def citedNumbers(content: str) -> list[int]:
     numbers: list[int] = []
     for match in citationPattern.finditer(content):
@@ -103,13 +100,14 @@ def citedNumbers(content: str) -> list[int]:
     return numbers
 
 
+# Menahan token jawaban selama teksnya masih bisa menjadi NOT_FOUND.
 class notFoundGate:
-    """Menahan token jawaban selama teks yang terkumpul masih bisa menjadi awal dari NOT_FOUND."""
-
+    # Membuat gate dengan buffer kosong.
     def __init__(self):
         self.held = ""
         self.released = False
 
+    # Menerima potongan token dan mengembalikan teks yang sudah boleh ditampilkan.
     def push(self, delta: str) -> str:
         if self.released:
             return delta
@@ -125,6 +123,7 @@ class notFoundGate:
         return ""
 
 
+# Menjalankan chat streaming dan mengembalikan jawaban, status not found, dan nomor sitasi.
 async def answer(adapter: runtimeAdapter, params: dict, sendToken) -> dict:
     messages = answerMessages(
         params["question"],
@@ -142,17 +141,17 @@ async def answer(adapter: runtimeAdapter, params: dict, sendToken) -> dict:
         visible = gate.push(delta)
         if visible:
             await sendToken("content", visible)
-    # Model kecil kadang menulis NOT_FOUND setelah teks lain; penanda di baris mana pun berarti
-    # jawabannya tidak ada di passage.
     if not content.strip() or notFoundLine.search(content):
         return {"content": "", "notFound": True, "citedNumbers": []}
     return {"content": content.strip(), "notFound": False, "citedNumbers": citedNumbers(content)}
 
 
+# Skema validasi tiga pertanyaan lanjutan.
 class suggestResult(BaseModel):
     questions: list[str] = Field(min_length=3, max_length=3)
 
 
+# Skema JSON output terstruktur untuk pertanyaan lanjutan.
 suggestSchema = {
     "type": "object",
     "properties": {
@@ -163,6 +162,7 @@ suggestSchema = {
 }
 
 
+# Meminta tiga pertanyaan lanjutan dari model, dengan percobaan ulang jika output tidak valid.
 async def suggest(
     adapter: runtimeAdapter, question: str, answerText: str, outputLanguage: str
 ) -> dict:
@@ -197,12 +197,15 @@ async def suggest(
     raise lastError
 
 
+# Mendaftarkan method chat.answer dan chat.suggest.
 def registerChatHandlers(server: rpcServer, state: runtimeState) -> None:
+    # Handler chat.answer yang meneruskan token ke Rust sebagai notifikasi.
     async def chatAnswer(params: dict, context) -> dict:
         from arunikaSidecar.ingestHandlers import requireParams
 
         requireParams(params, "question", "passages")
 
+        # Mengirim satu potongan token ke Rust.
         async def sendToken(channel: str, delta: str) -> None:
             await context.notify(
                 "token", {"requestId": context.requestId, "channel": channel, "delta": delta}
@@ -210,6 +213,7 @@ def registerChatHandlers(server: rpcServer, state: runtimeState) -> None:
 
         return await answer(state.requireAdapter(), params, sendToken)
 
+    # Handler chat.suggest.
     async def chatSuggest(params: dict, context) -> dict:
         from arunikaSidecar.ingestHandlers import requireParams
 

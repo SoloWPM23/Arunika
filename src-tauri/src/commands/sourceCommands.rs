@@ -1,6 +1,4 @@
-//! Command sumber (SRC-01 sampai SRC-17) dan status sidecar (NFR-REL-01).
-//! Perubahan sumber dilaporkan ke webview lewat event `sourcesChanged`.
-
+//! Command Tauri untuk sumber: tambah, daftar, ubah, hapus, proses ulang, pilih, dan status sidecar.
 use crate::clock::nowMillis;
 use crate::db::deletion;
 use crate::db::jobRepository;
@@ -12,15 +10,16 @@ use serde_json::json;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter};
 
+/// Hasil penambahan satu sumber.
 #[derive(Debug, Serialize)]
 pub struct addResult {
     pub fileName: String,
-    /// `added`, `duplicate`, `unsupported`, `limit`, atau `failed`.
     pub status: String,
     pub sourceId: Option<String>,
     pub message: Option<String>,
 }
 
+/// Jumlah sumber, batasnya, dan sisa ruang disk.
 #[derive(Serialize)]
 pub struct sourceCapacity {
     pub count: i64,
@@ -28,23 +27,27 @@ pub struct sourceCapacity {
     pub freeDiskBytes: Option<u64>,
 }
 
+/// Mengubah error menjadi teks.
 fn toText(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Membuat hasil penambahan sumber.
 fn result(fileName: &str, status: &str, sourceId: Option<String>, message: Option<String>) -> addResult {
     addResult { fileName: fileName.to_string(), status: status.to_string(), sourceId, message }
 }
 
+/// Mengirim event sourcesChanged untuk notebook.
 pub fn emitSourcesChanged(app: &AppHandle, notebookId: &str) {
     let _ = app.emit("sourcesChanged", json!({"notebookId": notebookId}));
 }
 
+/// Mengambil folder data yang terbuka.
 fn dataDirOf(state: &appState) -> Result<PathBuf, String> {
     lockOrRecover(&state.data).as_ref().map(|opened| opened.dataDir.clone()).ok_or_else(|| "data folder is not configured".into())
 }
 
-/// Menyimpan baris sumber dan job ingest-nya. File yang ternyata duplikat dihapus lagi.
+/// Menyimpan sumber dan job ingest-nya, lalu menghapus file salinan jika ternyata duplikat.
 fn registerSource(state: &appState, source: &newSource, now: i64) -> Result<insertOutcome, String> {
     withConnection(state, |conn, dataDir| {
         let tx = conn.transaction().map_err(toText)?;
@@ -62,7 +65,7 @@ fn registerSource(state: &appState, source: &newSource, now: i64) -> Result<inse
     })
 }
 
-/// Menambahkan file lewat dialog atau drag-and-drop (SRC-01, SRC-04, SRC-05, SRC-16).
+/// Menyalin file ke folder data lalu mendaftarkannya sebagai sumber.
 #[tauri::command]
 pub async fn addSourceFiles(
     app: AppHandle,
@@ -84,7 +87,6 @@ pub async fn addSourceFiles(
             results.push(result(&fileName, "limit", None, None));
             continue;
         }
-        // File disalin tanpa mengunci database, karena file besar bisa butuh waktu.
         let id = uuid::Uuid::now_v7().to_string();
         let stored = match fileStore::copySourceFile(&dataDir, &notebookId, &id, path) {
             Ok(stored) => stored,
@@ -114,7 +116,7 @@ pub async fn addSourceFiles(
     Ok(results)
 }
 
-/// Menambahkan teks yang ditempel sebagai sumber (SRC-02).
+/// Menambahkan teks yang ditempel sebagai sumber.
 #[tauri::command]
 pub async fn addPastedText(
     app: AppHandle,
@@ -129,8 +131,7 @@ pub async fn addPastedText(
     addTextSource(&app, &state, &notebookId, "pastedText", &title, &text, None)
 }
 
-/// Menyimpan teks sebagai file `.md` lalu mendaftarkannya sebagai sumber, untuk teks yang ditempel
-/// (SRC-02) dan catatan yang di-convert (NTE-04).
+/// Menyimpan teks sebagai file Markdown lalu mendaftarkannya sebagai sumber.
 pub fn addTextSource(
     app: &AppHandle,
     state: &appState,
@@ -167,8 +168,7 @@ pub fn addTextSource(
     Ok(outcome)
 }
 
-/// Dialog pemilih file sumber (SRC-01). Dialog dibuka dari Rust, bukan frontend (Architecture.md bagian 10).
-/// Jendela pemanggil dijadikan induk, sehingga dialog modal dan aplikasi tidak bisa dipakai selama dialog terbuka.
+/// Membuka dialog pemilih file sumber sebagai modal jendela pemanggil.
 #[tauri::command]
 pub async fn pickSourceFiles(app: AppHandle, window: tauri::WebviewWindow) -> Result<Vec<String>, String> {
     use tauri_plugin_dialog::DialogExt;
@@ -185,17 +185,20 @@ pub async fn pickSourceFiles(app: AppHandle, window: tauri::WebviewWindow) -> Re
     Ok(files.into_iter().filter_map(|file| file.into_path().ok()).map(|path| path.display().to_string()).collect())
 }
 
+/// Mengambil daftar sumber notebook.
 #[tauri::command]
 pub async fn listSources(state: tauri::State<'_, appState>, notebookId: String) -> Result<Vec<sourceSummary>, String> {
     withConnection(&state, |conn, _| sources::listSources(conn, &notebookId).map_err(toText))
 }
 
+/// Mengambil detail satu sumber.
 #[tauri::command]
 pub async fn getSourceDetail(state: tauri::State<'_, appState>, sourceId: String) -> Result<sourceDetail, String> {
     withConnection(&state, |conn, _| sources::getSourceDetail(conn, &sourceId).map_err(toText))?
         .ok_or_else(|| "source not found".into())
 }
 
+/// Mengambil kapasitas sumber notebook.
 #[tauri::command]
 pub async fn getSourceCapacity(state: tauri::State<'_, appState>, notebookId: String) -> Result<sourceCapacity, String> {
     withConnection(&state, |conn, dataDir| {
@@ -207,6 +210,7 @@ pub async fn getSourceCapacity(state: tauri::State<'_, appState>, notebookId: St
     })
 }
 
+/// Mengganti judul sumber.
 #[tauri::command]
 pub async fn renameSource(
     app: AppHandle,
@@ -222,7 +226,7 @@ pub async fn renameSource(
     Ok(renamed)
 }
 
-/// Penghapusan permanen (SRC-15): vektor, chunk, teks, job, dan file asli ikut terhapus.
+/// Menghapus sumber beserta data turunannya dan file aslinya.
 #[tauri::command]
 pub async fn deleteSource(app: AppHandle, state: tauri::State<'_, appState>, sourceId: String) -> Result<(), String> {
     let removed = withConnection(&state, |conn, dataDir| {
@@ -239,7 +243,7 @@ pub async fn deleteSource(app: AppHandle, state: tauri::State<'_, appState>, sou
     Ok(())
 }
 
-/// Memproses ulang sumber yang gagal (SRC-17). Job dilanjutkan dari langkah terakhir yang tersimpan.
+/// Memproses ulang sumber dengan melanjutkan job yang gagal atau membuat job baru.
 #[tauri::command]
 pub async fn retrySource(app: AppHandle, state: tauri::State<'_, appState>, sourceId: String) -> Result<(), String> {
     let notebookId = withConnection(&state, |conn, _| {
@@ -259,7 +263,7 @@ pub async fn retrySource(app: AppHandle, state: tauri::State<'_, appState>, sour
     Ok(())
 }
 
-/// Memilih sumber satu per satu atau sekaligus (SRC-12). `sourceIds` kosong berarti semua sumber.
+/// Memilih atau membatalkan pilihan sumber; tanpa id berarti semua sumber.
 #[tauri::command]
 pub async fn setSourcesSelected(
     app: AppHandle,
@@ -275,12 +279,13 @@ pub async fn setSourcesSelected(
     Ok(())
 }
 
+/// Mengambil status kesehatan sidecar.
 #[tauri::command]
 pub async fn getSidecarHealth(state: tauri::State<'_, appState>) -> Result<sidecarHealth, String> {
     Ok(state.supervisor.health().await)
 }
 
-/// Restart manual setelah sidecar gagal 3 kali berturut-turut (NFR-REL-01).
+/// Menyalakan ulang sidecar secara manual.
 #[tauri::command]
 pub async fn restartSidecar(state: tauri::State<'_, appState>) -> Result<sidecarHealth, String> {
     state.supervisor.restart().await.map_err(toText)?;

@@ -1,4 +1,4 @@
-/* Layar 09: kartu guide berlatar accent/subtle radius 12, chip topik, metadata 12px. */
+/* Gaya source viewer: kartu guide, topik, dan metadata. */
 .viewer {
   display: flex;
   flex: 1;
@@ -74,7 +74,6 @@
   color: var(--status-danger);
 }
 
-/* Label passage yang dikutip (layar 09): nomor sitasi lalu keterangan, berwarna dawn. */
 .citedNumber {
   margin-right: var(--space-2);
   font-variant-numeric: tabular-nums;

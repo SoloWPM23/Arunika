@@ -1,5 +1,4 @@
-"""Parser EPUB dengan ebooklib (SRC-09). Setiap dokumen di spine diubah lewat parser HTML."""
-
+# Parser EPUB menjadi Markdown.
 import ebooklib
 from bs4 import BeautifulSoup
 from ebooklib import epub
@@ -9,6 +8,7 @@ from arunikaSidecar.parsers.markdownBuilder import extractedDocument, markdownBu
 from arunikaSidecar.runtimeAdapter import runtimeError
 
 
+# Mengubah setiap dokumen di spine EPUB menjadi Markdown lewat renderer HTML.
 def parseEpub(path: str) -> extractedDocument:
 
     try:
@@ -16,7 +16,6 @@ def parseEpub(path: str) -> extractedDocument:
     except Exception as error:
         raise runtimeError("parseFailed", f"this EPUB could not be opened: {error}")
     builder = markdownBuilder()
-    # Urutan baca mengikuti spine; item yang bukan dokumen (gambar, CSS) dilewati.
     for itemId, _linear in book.spine:
         item = book.get_item_with_id(itemId)
         if item is None or item.get_type() != ebooklib.ITEM_DOCUMENT:

@@ -1,3 +1,4 @@
+// Tes daftar Notes dan editor catatan.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { note } from "../../lib/tauriApi";
@@ -5,6 +6,7 @@ import { citation } from "../chat/chatTestData";
 import { noteExcerpt, NotesList } from "./notesList";
 import { autosaveDelayMs, NoteView } from "./noteView";
 
+// Tiruan tauriApi untuk catatan.
 const api = vi.hoisted(() => ({
   createNote: vi.fn(),
   updateNote: vi.fn(),
@@ -13,6 +15,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Membuat catatan manual contoh.
 const written = (extra: Partial<note> = {}): note => ({
   id: "w1",
   notebookId: "n1",
@@ -25,6 +28,7 @@ const written = (extra: Partial<note> = {}): note => ({
   citations: [],
   ...extra,
 });
+// Saved response contoh beserta sitasinya.
 const savedResponse = written({
   id: "s1",
   kind: "savedResponse",
@@ -34,6 +38,7 @@ const savedResponse = written({
   citations: [citation(1)],
 });
 
+// Memajukan timer sejauh jeda autosave.
 const advance = () => act(async () => vi.advanceTimersByTime(autosaveDelayMs));
 
 beforeEach(() => {
@@ -66,7 +71,6 @@ describe("NoteView", () => {
     fireEvent.change(body, { target: { value: "First" } });
     fireEvent.change(body, { target: { value: "First line" } });
     await advance();
-    // Judul kosong disimpan sebagai judul bawaan.
     expect(api.createNote).toHaveBeenCalledTimes(1);
     expect(api.createNote).toHaveBeenCalledWith("n1", "Untitled note", "First line");
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Plan" } });

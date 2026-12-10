@@ -1,5 +1,4 @@
-/* Design token dari Arunika.figcraft, halaman Assets (koleksi Theme dan Scale). */
-
+/* Design token warna, radius, dan jarak untuk tema light dan dark. */
 :root {
   --radius-sm: 6px;
   --radius-md: 10px;

@@ -1,10 +1,12 @@
-// NFR-UX-01: setiap teks UI ada di kedua bahasa, dan setiap kunci yang dipakai kode memang ada.
+// Tes kelengkapan terjemahan UI.
 import { describe, expect, it } from "vitest";
 import en from "./locales/en/common.json";
 import id from "./locales/id/common.json";
 
+// Pohon kunci terjemahan.
 type tree = { [key: string]: string | tree };
 
+// Meratakan pohon terjemahan menjadi kunci bertitik.
 function flatten(node: tree, prefix = ""): Record<string, string> {
   return Object.entries(node).reduce<Record<string, string>>((all, [key, value]) => {
     const path = prefix ? `${prefix}.${key}` : key;
@@ -12,11 +14,14 @@ function flatten(node: tree, prefix = ""): Record<string, string> {
   }, {});
 }
 
-// Bentuk jamak i18next (_one, _other) dianggap satu kunci, karena bahasa Indonesia hanya memakai _other.
+// Menyatukan kunci jamak _one dan _other.
 const baseKey = (key: string) => key.replace(/_(one|other)$/, "");
 
+// Kunci terjemahan bahasa Inggris.
 const enKeys = flatten(en);
+// Kunci terjemahan bahasa Indonesia.
 const idKeys = flatten(id);
+// Semua file TSX mentah untuk memeriksa kunci yang dipakai.
 const sources = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<
   string,
   string

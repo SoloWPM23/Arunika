@@ -1,12 +1,4 @@
-//! Siklus hidup sidecar (Architecture.md 5.5, NFR-REL-01).
-//!
-//! - Sidecar dijalankan saat pertama dibutuhkan, lalu `initialize` dan `config.update` terakhir
-//!   dikirim ulang setiap kali sidecar dijalankan, termasuk setelah restart.
-//! - Sidecar yang crash dijalankan ulang dengan jeda 1, 2, lalu 4 detik. Setelah 3 kegagalan
-//!   berturut-turut, supervisor berhenti mencoba sampai pengguna menekan restart manual.
-//! - `ping` dikirim berkala. Jika tidak dijawab dalam batas waktu, sidecar dianggap macet,
-//!   prosesnya dimatikan, dan dijalankan ulang pada request berikutnya.
-
+//! Supervisor sidecar: menjalankan, menjalankan ulang, ping, dan mematikan proses sidecar.
 use crate::sidecarClient::{sidecarClient, sidecarError};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -17,12 +9,17 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Mutex;
 
+/// Future yang menghasilkan klien sidecar baru.
 pub type launchFuture = Pin<Box<dyn Future<Output = Result<Arc<sidecarClient>, sidecarError>> + Send>>;
+/// Fungsi yang menjalankan sidecar baru.
 pub type launcher = Arc<dyn Fn() -> launchFuture + Send + Sync>;
 
+/// Jumlah kegagalan berturut-turut sebelum supervisor berhenti.
 pub const maxConsecutiveFailures: u32 = 3;
+/// Jeda antar-ping sidecar.
 pub const pingInterval: Duration = Duration::from_secs(30);
 
+/// Status sidecar untuk UI.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub enum sidecarHealth {
     idle,
@@ -30,12 +27,14 @@ pub enum sidecarHealth {
     failed,
 }
 
+/// Jeda restart dan batas waktu ping.
 pub struct supervisorTiming {
     pub restartDelays: Vec<Duration>,
     pub pingTimeout: Duration,
 }
 
 impl Default for supervisorTiming {
+    /// Jeda restart 1, 2, dan 4 detik serta batas ping 10 detik.
     fn default() -> Self {
         Self {
             restartDelays: vec![Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)],
@@ -44,17 +43,18 @@ impl Default for supervisorTiming {
     }
 }
 
+/// Pengelola klien sidecar aktif beserta konfigurasi dan hitungan kegagalannya.
 pub struct sidecarSupervisor {
     launch: launcher,
     timing: supervisorTiming,
     current: Mutex<Option<Arc<sidecarClient>>>,
     config: std::sync::Mutex<Option<Value>>,
-    /// Kegagalan berturut-turut sejak request terakhir yang berhasil.
     failures: AtomicU32,
     stopped: AtomicBool,
 }
 
 impl sidecarSupervisor {
+    /// Membuat supervisor tanpa sidecar berjalan.
     pub fn new(launch: launcher, timing: supervisorTiming) -> Self {
         Self {
             launch,
@@ -66,6 +66,7 @@ impl sidecarSupervisor {
         }
     }
 
+    /// Mengembalikan status sidecar.
     pub async fn health(&self) -> sidecarHealth {
         if self.stopped.load(Ordering::SeqCst) {
             return sidecarHealth::failed;
@@ -76,16 +77,19 @@ impl sidecarSupervisor {
         }
     }
 
+    /// Mencatat kegagalan dan berhenti setelah batas tercapai.
     fn recordFailure(&self) {
         if self.failures.fetch_add(1, Ordering::SeqCst) + 1 >= maxConsecutiveFailures {
             self.stopped.store(true, Ordering::SeqCst);
         }
     }
 
+    /// Mengambil konfigurasi runtime terakhir.
     fn savedConfig(&self) -> Option<Value> {
         self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
+    /// Menjalankan sidecar, mengirim initialize, lalu mengirim ulang konfigurasi terakhir.
     async fn launchAndConfigure(&self) -> Result<Arc<sidecarClient>, sidecarError> {
         let client = (self.launch)().await?;
         client.request("initialize", json!({"protocolVersion": 1})).await?;
@@ -95,7 +99,7 @@ impl sidecarSupervisor {
         Ok(client)
     }
 
-    /// Klien yang hidup. Sidecar dijalankan (ulang) bila perlu, dengan jeda sesuai jumlah kegagalan.
+    /// Mengembalikan klien yang hidup, menjalankan ulang sidecar dengan jeda jika perlu.
     pub async fn client(&self) -> Result<Arc<sidecarClient>, sidecarError> {
         let mut slot = self.current.lock().await;
         if let Some(client) = slot.as_ref() {
@@ -126,6 +130,7 @@ impl sidecarSupervisor {
         }
     }
 
+    /// Mengirim request lewat klien yang hidup.
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, sidecarError> {
         let client = self.client().await?;
         let result = client.request(method, params).await;
@@ -133,8 +138,7 @@ impl sidecarSupervisor {
         result
     }
 
-    /// Seperti `request`, tetapi notifikasi request ini diteruskan ke `notifications`. `onStart`
-    /// menerima klien dan id request agar pemanggil bisa membatalkannya.
+    /// Mengirim request streaming lewat klien yang hidup.
     pub async fn requestStreaming(
         &self,
         method: &str,
@@ -149,16 +153,15 @@ impl sidecarSupervisor {
         result
     }
 
+    /// Mengosongkan hitungan kegagalan jika sidecar menjawab, atau melepas klien jika mati.
     async fn settle(&self, client: &Arc<sidecarClient>, result: &Result<Value, sidecarError>) {
         match result {
-            // Sidecar menjawab (termasuk error RPC biasa), jadi kegagalan berturut-turut selesai.
             Ok(_) | Err(sidecarError::rpc { .. }) => self.failures.store(0, Ordering::SeqCst),
-            // Sidecar mati di tengah request: dicatat sekarang agar status gagal langsung terlihat.
             Err(_) => self.forget(client).await,
         }
     }
 
-    /// Melepas klien yang sudah mati dan mencatat satu kegagalan, kecuali sudah diganti.
+    /// Melepas klien yang mati dan mencatat kegagalan, kecuali sudah diganti.
     async fn forget(&self, client: &Arc<sidecarClient>) {
         let mut slot = self.current.lock().await;
         if slot.as_ref().is_some_and(|current| Arc::ptr_eq(current, client)) {
@@ -173,7 +176,7 @@ impl sidecarSupervisor {
         self.request("config.update", config).await.map(|_| ())
     }
 
-    /// Satu pemeriksaan ping. Sidecar yang tidak menjawab tepat waktu dimatikan.
+    /// Mem-ping sidecar dan mematikannya jika tidak menjawab tepat waktu.
     pub async fn pingOnce(&self) {
         let client = match self.current.lock().await.as_ref() {
             Some(client) if !client.hasExited() => client.clone(),
@@ -186,7 +189,7 @@ impl sidecarSupervisor {
         }
     }
 
-    /// Restart manual dari UI setelah supervisor berhenti (NFR-REL-01).
+    /// Menjalankan ulang sidecar secara manual dan mengosongkan hitungan kegagalan.
     pub async fn restart(&self) -> Result<(), sidecarError> {
         if let Some(client) = self.current.lock().await.take() {
             let _ = client.kill().await;
@@ -196,6 +199,7 @@ impl sidecarSupervisor {
         self.client().await.map(|_| ())
     }
 
+    /// Mematikan sidecar yang sedang berjalan.
     pub async fn shutdown(&self) {
         if let Some(client) = self.current.lock().await.take() {
             let _ = client.shutdown().await;

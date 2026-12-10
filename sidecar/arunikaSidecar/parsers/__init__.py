@@ -1,5 +1,4 @@
-"""Parser per format sumber (SRC-01). `kind` mengikuti kolom sources.kind (Schema.md 3.3)."""
-
+# Pemilih parser sesuai jenis sumber.
 from arunikaSidecar.parsers.docxParser import parseDocx
 from arunikaSidecar.parsers.epubParser import parseEpub
 from arunikaSidecar.parsers.htmlParser import parseHtml
@@ -8,6 +7,7 @@ from arunikaSidecar.parsers.pdfParser import parsePdf
 from arunikaSidecar.parsers.textParser import parseMarkdown, parseText
 from arunikaSidecar.runtimeAdapter import runtimeError
 
+# Parser untuk setiap jenis sumber.
 parsersByKind = {
     "pdf": parsePdf,
     "docx": parseDocx,
@@ -15,12 +15,12 @@ parsersByKind = {
     "markdown": parseMarkdown,
     "epub": parseEpub,
     "html": parseHtml,
-    # Teks yang ditempel dan catatan disimpan sebagai file .md (Schema.md 3.3).
     "pastedText": parseMarkdown,
     "note": parseMarkdown,
 }
 
 
+# Mengekstrak dokumen dengan parser yang sesuai dan menolak hasil tanpa teks.
 def extractDocument(path: str, kind: str) -> extractedDocument:
     parser = parsersByKind.get(kind)
     if parser is None:

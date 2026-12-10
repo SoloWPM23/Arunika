@@ -1,4 +1,4 @@
-/* Header sama dengan header source viewer (layar 09). */
+/* Gaya editor dan tampilan catatan. */
 .header {
   display: flex;
   flex-shrink: 0;
@@ -54,7 +54,6 @@
   color: var(--text-tertiary);
 }
 
-/* Body Large 16/26: teks panjang untuk jawaban, report, dan catatan. */
 .editor {
   flex: 1;
   min-height: 240px;

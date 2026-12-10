@@ -1,4 +1,4 @@
-// Pembungkus bertipe untuk command Tauri. Komponen tidak memanggil invoke secara langsung.
+// Pembungkus bertipe untuk command dan event Tauri; komponen tidak memanggil invoke langsung.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -107,7 +107,7 @@ export type sourceCapacity = { count: number; max: number; freeDiskBytes: number
 
 export type sidecarHealth = "idle" | "running" | "failed";
 
-/** Kendali otomatis LM Studio (Milestone 6A). */
+// Ketersediaan kendali otomatis LM Studio.
 export type controlAvailability = "available" | "noLms" | "remoteRuntime";
 export type startupStep = "checking" | "startingServer" | "loadingChat" | "loadingEmbedding" | "ready";
 export type runtimeIssue = { kind: "serverStart" | "modelLoad"; model: string | null; detail: string };
@@ -121,10 +121,9 @@ export type startupProgress = {
 };
 export type runtimeControl = { availability: controlAvailability; enabled: boolean; issue: runtimeIssue | null };
 
-/** Chat (Milestone 6B). */
+// Sitasi beserta lokasi passage-nya jika sumber masih ada.
 export type chatCitation = {
   number: number;
-  /** null jika sumbernya sudah dihapus; judul dan kutipan tetap tersimpan. */
   chunkId: number | null;
   sourceId: string | null;
   sourceTitle: string;
@@ -133,9 +132,47 @@ export type chatCitation = {
   charEnd: number | null;
 };
 export type chatStatus = "streaming" | "complete" | "cancelled" | "failed" | "notFound";
+export type studioType = "report" | "flashcards" | "quiz" | "mindMap";
+export type reportTemplate = "briefingDoc" | "studyGuide" | "custom";
+export type studioStatus = "queued" | "running" | "ready" | "failed" | "cancelled";
+
+// Pilihan Customize output Studio; template hanya untuk Report.
+export type studioOptions = {
+  template?: reportTemplate;
+  focus: string;
+  customPrompt: string;
+  language: uiLanguage;
+};
+
+// Ringkasan output Studio beserta progres job-nya.
+export type studioSummary = {
+  id: string;
+  notebookId: string;
+  type: studioType;
+  subtype: reportTemplate | null;
+  title: string;
+  status: studioStatus;
+  options: studioOptions;
+  progress: number | null;
+  progressLabel: string | null;
+  errorKind: string | null;
+  errorMessage: string | null;
+  modelId: string | null;
+  excerpt: string;
+  sourceCount: number;
+  createdAt: number;
+  completedAt: number | null;
+};
+
+export type studioDetail = studioSummary & {
+  contentMarkdown: string | null;
+  contentJson: unknown;
+  citations: chatCitation[];
+};
+
 export type noteKind = "manual" | "savedResponse";
 
-/** Catatan (NTE-01, NTE-02). Saved response membawa salinan sitasi jawabannya. */
+// Catatan; saved response membawa salinan sitasi jawabannya.
 export type note = {
   id: string;
   notebookId: string;
@@ -175,12 +212,14 @@ export type chatConfig = {
   outputLanguage: uiLanguage;
 };
 
+// Membuat channel yang meneruskan event jawaban ke handler.
 function eventChannel(onEvent: (event: chatEvent) => void): Channel<chatEvent> {
   const channel = new Channel<chatEvent>();
   channel.onmessage = onEvent;
   return channel;
 }
 
+// Command dan event Tauri yang dipakai frontend.
 export const tauriApi = {
   getAppStatus: () => invoke<appStatus>("getAppStatus"),
   configureDataDir: (dataDir: string) => invoke<appStatus>("configureDataDir", { dataDir }),
@@ -222,14 +261,11 @@ export const tauriApi = {
   getRuntimeControl: () => invoke<runtimeControl>("getRuntimeControl"),
   setRuntimeAutoManage: (enabled: boolean) => invoke<runtimeControl>("setRuntimeAutoManage", { enabled }),
   dismissRuntimeIssue: () => invoke<void>("dismissRuntimeIssue"),
-  /** Splash disembunyikan sampai isinya siap digambar, agar tidak tampil kosong sesaat. */
   showCurrentWindow: () => getCurrentWindow().show(),
   onStartupProgress: (handler: (progress: startupProgress) => void): Promise<UnlistenFn> =>
     listen<startupProgress>("startupProgress", (event) => handler(event.payload)),
-  /** Model selesai dimuat ulang setelah pengaturan diganti, berhasil atau gagal. */
   onRuntimeModelsChanged: (handler: () => void): Promise<UnlistenFn> => listen("runtimeModelsChanged", () => handler()),
   listChat: (notebookId: string) => invoke<chatMessage[]>("listChat", { notebookId }),
-  /** Jawaban di-stream lewat `onEvent`; promise selesai setelah pertanyaan lanjutan dibuat. */
   askQuestion: (notebookId: string, question: string, onEvent: (event: chatEvent) => void) =>
     invoke<chatMessage>("askQuestion", { notebookId, question, onEvent: eventChannel(onEvent) }),
   regenerateAnswer: (notebookId: string, onEvent: (event: chatEvent) => void) =>
@@ -241,7 +277,6 @@ export const tauriApi = {
   getChatConfig: (notebookId: string) => invoke<chatConfig>("getChatConfig", { notebookId }),
   saveChatConfig: (notebookId: string, config: chatConfig) =>
     invoke<chatConfig>("saveChatConfig", { notebookId, config }),
-  /** Event dari Rust setiap kali sumber sebuah notebook berubah (status, progres, judul). */
   listNotes: (notebookId: string) => invoke<note[]>("listNotes", { notebookId }),
   createNote: (notebookId: string, title: string, content: string) =>
     invoke<note>("createNote", { notebookId, title, content }),
@@ -249,11 +284,22 @@ export const tauriApi = {
   deleteNote: (noteId: string) => invoke<void>("deleteNote", { noteId }),
   saveResponseToNote: (messageId: string) => invoke<note>("saveResponseToNote", { messageId }),
   convertNoteToSource: (noteId: string) => invoke<addResult>("convertNoteToSource", { noteId }),
+  getStudioOptions: (notebookId: string, kind: studioType) => invoke<studioOptions>("getStudioOptions", { notebookId, kind }),
+  generateStudio: (notebookId: string, kind: studioType, options: studioOptions) =>
+    invoke<studioSummary>("generateStudio", { notebookId, kind, options }),
+  listStudioOutputs: (notebookId: string) => invoke<studioSummary[]>("listStudioOutputs", { notebookId }),
+  getStudioOutput: (outputId: string) => invoke<studioDetail>("getStudioOutput", { outputId }),
+  retryStudioOutput: (outputId: string) => invoke<void>("retryStudioOutput", { outputId }),
+  renameStudioOutput: (outputId: string, title: string) => invoke<void>("renameStudioOutput", { outputId, title }),
+  deleteStudioOutput: (outputId: string) => invoke<void>("deleteStudioOutput", { outputId }),
+  getReportMarkdown: (outputId: string) => invoke<string>("getReportMarkdown", { outputId }),
+  exportReportMarkdown: (outputId: string) => invoke<string | null>("exportReportMarkdown", { outputId }),
+  onStudioChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
+    listen<{ notebookId: string }>("studioChanged", (event) => handler(event.payload.notebookId)),
   onNotesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
     listen<{ notebookId: string }>("notesChanged", (event) => handler(event.payload.notebookId)),
   onSourcesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
     listen<{ notebookId: string }>("sourcesChanged", (event) => handler(event.payload.notebookId)),
-  /** File yang diseret ke jendela aplikasi (SRC-01). Event HTML drag tidak terpicu untuk file dari OS. */
   onFileDrag: (handlers: { onHover: (hovering: boolean) => void; onDrop: (paths: string[]) => void }): Promise<UnlistenFn> =>
     getCurrentWebview().onDragDropEvent((event) => {
       const payload = event.payload;

@@ -1,7 +1,5 @@
-//! VRAM dan RAM untuk penanda Fits/Tight/Too large (SET-05, Architecture.md bagian 9.1).
-//! VRAM dibaca dari DXGI karena `AdapterRAM` di WMI dibatasi 4 GB.
-
-/// VRAM dedicated (byte) dari adapter dengan memori terbesar, atau None jika tidak terbaca (SET-05b).
+//! Pembaca VRAM dan RAM bebas untuk penanda kecocokan model.
+/// Mengembalikan VRAM dedicated terbesar dari adapter non-software.
 #[cfg(windows)]
 pub fn largestDedicatedVram() -> Option<u64> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
@@ -11,7 +9,6 @@ pub fn largestDedicatedVram() -> Option<u64> {
     while let Ok(adapter) = unsafe { factory.EnumAdapters1(index) } {
         index += 1;
         let Ok(desc) = (unsafe { adapter.GetDesc1() }) else { continue };
-        // Microsoft Basic Render Driver adalah adapter perangkat lunak tanpa VRAM sungguhan.
         if desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
             continue;
         }
@@ -23,12 +20,13 @@ pub fn largestDedicatedVram() -> Option<u64> {
     largest
 }
 
+/// Tanpa Windows, VRAM tidak diketahui.
 #[cfg(not(windows))]
 pub fn largestDedicatedVram() -> Option<u64> {
     None
 }
 
-/// RAM fisik yang sedang bebas (byte).
+/// Mengembalikan RAM fisik yang sedang bebas.
 #[cfg(windows)]
 pub fn freeRam() -> u64 {
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
@@ -39,6 +37,7 @@ pub fn freeRam() -> u64 {
     }
 }
 
+/// Tanpa Windows, RAM bebas dianggap nol.
 #[cfg(not(windows))]
 pub fn freeRam() -> u64 {
     0
@@ -48,9 +47,9 @@ pub fn freeRam() -> u64 {
 mod tests {
     use super::*;
 
+    /// Memori komputer ini terbaca dengan nilai masuk akal.
     #[test]
     fn readsMemoryOnThisMachine() {
-        // Mesin uji memiliki GPU diskret; mesin tanpa GPU tetap lulus selama hasilnya masuk akal.
         if let Some(vram) = largestDedicatedVram() {
             assert!(vram >= 256 * 1024 * 1024, "{vram}");
         }

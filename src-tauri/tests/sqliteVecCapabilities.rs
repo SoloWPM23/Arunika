@@ -1,16 +1,20 @@
+//! Tes kemampuan SQLite yang dibutuhkan: pragma, FTS5, JSON, dan sqlite-vec.
 #![allow(non_snake_case)]
 
 use arunikaLib::db::connection::openDatabase;
 use rusqlite::{params, Connection};
 
+/// Mengubah vektor menjadi blob float32.
 fn vectorBytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|value| value.to_le_bytes()).collect()
 }
 
+/// Membuka database sementara.
 fn openTemp(dir: &tempfile::TempDir) -> Connection {
     openDatabase(&dir.path().join("test.db")).expect("open database")
 }
 
+/// Pragma wajib diterapkan.
 #[test]
 fn pragmasAreApplied() {
     let dir = tempfile::tempdir().unwrap();
@@ -23,6 +27,7 @@ fn pragmasAreApplied() {
     assert_eq!(synchronous, 1);
 }
 
+/// FTS5 dan JSON tersedia.
 #[test]
 fn fts5AndJsonAreAvailable() {
     let dir = tempfile::tempdir().unwrap();
@@ -40,6 +45,7 @@ fn fts5AndJsonAreAvailable() {
     assert_eq!(valid, 1);
 }
 
+/// sqlite-vec mendukung partisi, filter metadata, dan cosine.
 #[test]
 fn vecSupportsPartitionMetadataFilterAndCosine() {
     let dir = tempfile::tempdir().unwrap();

@@ -1,3 +1,4 @@
+# Tes proses sidecar nyata lewat pipe stdio.
 import subprocess
 import sys
 from pathlib import Path
@@ -5,10 +6,13 @@ from pathlib import Path
 from arunikaSidecar.rpcServer import encodeMessage
 from rpcTestUtils import byId, collectMessages
 
+# Folder akar sidecar.
 sidecarRoot = Path(__file__).resolve().parent.parent
+# Path harness sidecar untuk tes.
 harnessPath = sidecarRoot / "tests" / "sidecarTestHarness.py"
 
 
+# Menjalankan harness dengan pesan tertentu dan mengembalikan respons serta stderr.
 def runHarness(messages: list[dict]) -> tuple[dict, str]:
     payload = b"".join(encodeMessage(message) for message in messages)
     completed = subprocess.run(
@@ -21,6 +25,7 @@ def runHarness(messages: list[dict]) -> tuple[dict, str]:
     return byId(collectMessages(completed.stdout)), completed.stderr.decode("utf-8", "replace")
 
 
+# Print liar masuk ke stderr.
 def testStrayPrintGoesToStderr():
     responses, stderr = runHarness(
         [
@@ -33,6 +38,7 @@ def testStrayPrintGoesToStderr():
     assert "stray output from a library" in stderr
 
 
+# Unicode utuh bolak-balik lewat pipe.
 def testUnicodeRoundTripOverPipes():
     text = "Kuantisasi é∑ " * 50_000
     responses, _ = runHarness(
@@ -44,8 +50,8 @@ def testUnicodeRoundTripOverPipes():
     assert responses[1]["result"]["text"] == text
 
 
+# shutdown keluar bersih walau stdin masih terbuka.
 def testShutdownExitsCleanlyWhileStdinIsStillOpen():
-    # Rust mengirim shutdown tanpa menutup stdin; thread pembaca stdin masih menunggu data.
     process = subprocess.Popen(
         [sys.executable, "-m", "arunikaSidecar"],
         stdin=subprocess.PIPE,

@@ -1,4 +1,4 @@
-/* Ukuran mengikuti layar 02: kolom 1104px, jarak antarbagian 28px. */
+/* Gaya layar Home dan kartu notebook. */
 .page {
   width: 100%;
   max-width: calc(1104px + 2 * var(--space-6));
@@ -181,8 +181,6 @@
   cursor: pointer;
 }
 
-/* Ilustrasi halaman (frame Pages di Card/Notebook): halaman belakang dan halaman depan
-   berisi judul, baris teks, dan passage yang disorot. */
 .thumbnail {
   position: relative;
   flex-shrink: 0;

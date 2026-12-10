@@ -1,3 +1,4 @@
+// Tombol teks dan tombol ikon bersama.
 import type { ButtonHTMLAttributes } from "react";
 import { Icon } from "./icon";
 import styles from "./button.module.css";
@@ -7,6 +8,7 @@ type buttonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   icon?: string;
 };
 
+// Tombol dengan varian dan ikon opsional.
 export function Button({ variant = "secondary", icon, className, children, ...rest }: buttonProps) {
   return (
     <button
@@ -20,9 +22,10 @@ export function Button({ variant = "secondary", icon, className, children, ...re
   );
 }
 
-// Ukuran mengikuti komponen IconButton/Default (40px) dan IconButton/Small (32px) di figCraft.
+// Properti tombol ikon; small untuk ukuran 32px.
 type iconButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { icon: string; label: string; small?: boolean };
 
+// Tombol ikon dengan label untuk pembaca layar.
 export function IconButton({ icon, label, small, className, ...rest }: iconButtonProps) {
   return (
     <button

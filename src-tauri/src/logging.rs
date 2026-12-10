@@ -1,25 +1,27 @@
-//! File log di <dataDir>/logs dengan rotasi sederhana.
-//! Isi dokumen tidak boleh ditulis ke log (NFR-SEC-05): hanya ID, status, durasi, dan error.
-
+//! File log dengan rotasi sederhana.
 use crate::clock::nowMillis;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+/// Ukuran maksimum file log sebelum dirotasi.
 pub const defaultMaxBytes: u64 = 5 * 1024 * 1024;
 
+/// File log yang dirotasi saat melewati batas ukuran.
 pub struct logFile {
     path: PathBuf,
     maxBytes: u64,
     file: Mutex<Option<File>>,
 }
 
+/// Membuka file untuk ditambah di akhir.
 fn openAppend(path: &Path) -> io::Result<File> {
     OpenOptions::new().create(true).append(true).open(path)
 }
 
 impl logFile {
+    /// Membuka file log dan membuat foldernya jika perlu.
     pub fn open(path: &Path, maxBytes: u64) -> io::Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -27,6 +29,7 @@ impl logFile {
         Ok(Self { path: path.to_path_buf(), maxBytes, file: Mutex::new(Some(openAppend(path)?)) })
     }
 
+    /// Menulis satu baris bertimestamp dan merotasi file jika terlalu besar.
     pub fn writeLine(&self, line: &str) -> io::Result<()> {
         let entry = format!("{} {}\n", nowMillis(), line);
         let mut guard = self.file.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -35,7 +38,6 @@ impl logFile {
             None => 0,
         };
         if currentSize > 0 && currentSize + entry.len() as u64 > self.maxBytes {
-            // Handle ditutup dulu, karena Windows tidak mengizinkan rename file yang masih terbuka.
             *guard = None;
             let rotated = PathBuf::from(format!("{}.1", self.path.display()));
             let _ = fs::remove_file(&rotated);
@@ -52,6 +54,7 @@ impl logFile {
 mod tests {
     use super::*;
 
+    /// Baris diberi timestamp dan ditambahkan di akhir.
     #[test]
     fn writesTimestampedLinesAndAppends() {
         let dir = tempfile::tempdir().unwrap();
@@ -67,6 +70,7 @@ mod tests {
         assert!(lines[1].ends_with(" second"));
     }
 
+    /// File dirotasi saat melewati batas.
     #[test]
     fn rotatesWhenLimitIsExceeded() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,3 +1,4 @@
+/* Gaya pemilih model dan daftar popup-nya. */
 .root {
   position: relative;
 }
@@ -18,7 +19,6 @@
   opacity: 0.5;
 }
 
-/* ModelPicker: pill 36px. */
 .pill .trigger {
   min-height: 36px;
   padding: 0 var(--space-3);
@@ -26,7 +26,6 @@
   border-radius: var(--radius-full);
 }
 
-/* Select di onboarding: 44px, radius 10, ikon di kiri. */
 .field .trigger {
   min-height: 44px;
   padding: 0 var(--space-3);

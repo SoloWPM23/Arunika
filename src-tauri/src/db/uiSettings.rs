@@ -1,14 +1,16 @@
-//! Bahasa dan tema UI di tabel settings (`ui.language`, `ui.theme`, Schema.md 3.1).
-
+//! Pengaturan bahasa dan tema UI di tabel settings.
 use super::dbError;
 use super::settingsRepository::{getSetting, setSetting};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Bahasa UI yang didukung.
 pub const supportedLanguages: [&str; 2] = ["en", "id"];
+/// Tema UI yang didukung.
 pub const supportedThemes: [&str; 3] = ["light", "dark", "system"];
 
+/// Pengaturan bahasa dan tema UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct uiSettings {
     pub language: String,
@@ -16,11 +18,13 @@ pub struct uiSettings {
 }
 
 impl Default for uiSettings {
+    /// Bawaan: bahasa Inggris dan tema sistem.
     fn default() -> Self {
         Self { language: "en".into(), theme: "system".into() }
     }
 }
 
+/// Membaca pilihan tersimpan, atau bawaan jika tidak ada atau tidak valid.
 fn readChoice(conn: &Connection, key: &str, allowed: &[&str], fallback: &str) -> Result<String, dbError> {
     Ok(match getSetting(conn, key)? {
         Some(Value::String(value)) if allowed.contains(&value.as_str()) => value,
@@ -28,6 +32,7 @@ fn readChoice(conn: &Connection, key: &str, allowed: &[&str], fallback: &str) ->
     })
 }
 
+/// Membaca pengaturan UI.
 pub fn getUiSettings(conn: &Connection) -> Result<uiSettings, dbError> {
     let defaults = uiSettings::default();
     Ok(uiSettings {
@@ -36,6 +41,7 @@ pub fn getUiSettings(conn: &Connection) -> Result<uiSettings, dbError> {
     })
 }
 
+/// Memvalidasi lalu menyimpan pengaturan UI.
 pub fn saveUiSettings(conn: &Connection, settings: &uiSettings, now: i64) -> Result<(), dbError> {
     if !supportedLanguages.contains(&settings.language.as_str()) {
         return Err(dbError::invalid(format!("unsupported language {}", settings.language)));
@@ -54,12 +60,14 @@ mod tests {
     use crate::db::{connection::openDatabase, migrations::migrate};
     use serde_json::json;
 
+    /// Membuat database yang sudah dimigrasi.
     fn migrated(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
         conn
     }
 
+    /// Bawaan dipakai jika belum ada atau tidak valid.
     #[test]
     fn defaultsWhenUnsetOrInvalid() {
         let dir = tempfile::tempdir().unwrap();
@@ -70,6 +78,7 @@ mod tests {
         assert_eq!(getUiSettings(&conn).unwrap(), uiSettings::default());
     }
 
+    /// Nilai valid tersimpan dan nilai tidak didukung ditolak.
     #[test]
     fn savesValidAndRejectsUnsupported() {
         let dir = tempfile::tempdir().unwrap();

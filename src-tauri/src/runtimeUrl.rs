@@ -1,8 +1,8 @@
-//! Validasi URL runtime (SET-02, NFR-SEC-01). Hanya alamat lokal dan jaringan privat yang diterima.
-
+//! Validasi dan normalisasi URL runtime; hanya alamat lokal dan jaringan privat yang diterima.
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use url::{Host, Url};
 
+/// Alasan URL runtime ditolak.
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum runtimeUrlError {
     #[error("the runtime URL is not valid")]
@@ -13,6 +13,7 @@ pub enum runtimeUrlError {
     hostNotAllowed,
 }
 
+/// Memeriksa apakah IP adalah localhost atau jaringan privat.
 fn allowedIp(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => v4 == Ipv4Addr::LOCALHOST || v4.is_private(),
@@ -20,8 +21,7 @@ fn allowedIp(ip: IpAddr) -> bool {
     }
 }
 
-/// Mengembalikan base URL ternormalisasi (`skema://host:port`, tanpa garis miring di akhir).
-/// Path `/v1` dan `/api/v1` yang sering ikut tersalin dibuang.
+/// Menormalisasi URL runtime menjadi skema, host, dan port, lalu menolak host yang tidak diizinkan.
 pub fn normalizeRuntimeUrl(input: &str) -> Result<String, runtimeUrlError> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -48,7 +48,6 @@ pub fn normalizeRuntimeUrl(input: &str) -> Result<String, runtimeUrlError> {
         return Err(runtimeUrlError::hostNotAllowed);
     }
     let host = url.host_str().ok_or(runtimeUrlError::invalid)?;
-    // Server di jaringan lokal boleh berada di belakang reverse proxy https.
     Ok(match url.port() {
         Some(port) => format!("{}://{host}:{port}", url.scheme()),
         None => format!("{}://{host}", url.scheme()),
@@ -59,6 +58,7 @@ pub fn normalizeRuntimeUrl(input: &str) -> Result<String, runtimeUrlError> {
 mod tests {
     use super::*;
 
+    /// Alamat lokal dan privat diterima.
     #[test]
     fn acceptsLocalAndPrivateAddresses() {
         let cases = [
@@ -78,6 +78,7 @@ mod tests {
         }
     }
 
+    /// Host publik dan nama domain ditolak.
     #[test]
     fn rejectsPublicAndNamedHosts() {
         for input in [
@@ -94,6 +95,7 @@ mod tests {
         }
     }
 
+    /// Input yang rusak ditolak.
     #[test]
     fn rejectsMalformedInput() {
         assert_eq!(normalizeRuntimeUrl(""), Err(runtimeUrlError::invalid));

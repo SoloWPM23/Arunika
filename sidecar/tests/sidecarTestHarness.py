@@ -1,4 +1,4 @@
-"""Sidecar untuk tes: method inti ditambah method khusus tes. Tidak ikut dibundel."""
+# Sidecar untuk tes: method inti ditambah method khusus tes.
 import asyncio
 import os
 import sys
@@ -10,30 +10,33 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from arunikaSidecar.main import runServer  # noqa: E402
 
 
+# Mendaftarkan method khusus tes.
 def registerTestHandlers(server) -> None:
+    # Mengembalikan teks yang dikirim.
     async def echo(params, context):
         return {"text": params["text"]}
 
+    # Mencetak ke stdout untuk menguji pengalihan stdout.
     async def noisy(params, context):
-        # Meniru pustaka pihak ketiga yang menulis ke stdout; harus berakhir di stderr.
         print("stray output from a library")
         return "ok"
 
+    # Menunggu beberapa detik secara async.
     async def sleep(params, context):
         await asyncio.sleep(params["seconds"])
         return "ok"
 
+    # Menghentikan proses secara paksa.
     async def crash(params, context):
-        # Meniru sidecar yang mati mendadak, untuk tes supervisor di Rust.
         os._exit(3)
 
+    # Memblokir event loop beberapa detik.
     async def freeze(params, context):
-        # Memblokir event loop sehingga ping tidak terjawab (sidecar macet).
         time.sleep(params["seconds"])
         return "ok"
 
+    # Mengirim sejumlah notifikasi token lalu menunggu.
     async def stream(params, context):
-        # Mengirim token bernomor seperti chat.answer, lalu menunggu (untuk tes pembatalan).
         for index in range(params["count"]):
             await context.notify(
                 "token", {"requestId": context.requestId, "channel": "content", "delta": str(index)}

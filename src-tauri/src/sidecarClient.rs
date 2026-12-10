@@ -1,5 +1,4 @@
 //! Klien JSON-RPC untuk sidecar Python lewat stdio dengan framing Content-Length.
-
 use crate::logging::logFile;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -12,6 +11,7 @@ use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufR
 use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio::sync::{mpsc, oneshot, Mutex};
 
+/// Error komunikasi dengan sidecar.
 #[derive(Debug, thiserror::Error)]
 pub enum sidecarError {
     #[error("sidecar io error: {0}")]
@@ -26,16 +26,19 @@ pub enum sidecarError {
     unavailable(String),
 }
 
+/// Notifikasi sidecar yang tidak terikat ke request tertentu.
 #[derive(Debug)]
 pub struct sidecarNotification {
     pub method: String,
     pub params: Value,
 }
 
+/// Request yang menunggu jawaban, per id.
 type pendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, sidecarError>>>>>;
-/// Penerima notifikasi per request, misalnya token `chat.answer` yang membawa `requestId`.
+/// Penerima notifikasi per id request.
 type subscriberMap = Arc<Mutex<HashMap<u64, mpsc::UnboundedSender<Value>>>>;
 
+/// Mengubah payload menjadi pesan berframing Content-Length.
 pub fn encodeMessage(payload: &Value) -> Vec<u8> {
     let body = serde_json::to_vec(payload).expect("serde_json::Value always serializes");
     let mut message = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
@@ -43,7 +46,7 @@ pub fn encodeMessage(payload: &Value) -> Vec<u8> {
     message
 }
 
-/// Membaca satu pesan. Ok(None) berarti stream berakhir di batas pesan.
+/// Membaca satu pesan, atau None jika stream berakhir di batas pesan.
 pub async fn readMessage<R: AsyncBufRead + Unpin>(
     reader: &mut R,
 ) -> Result<Option<Value>, sidecarError> {
@@ -76,17 +79,18 @@ pub async fn readMessage<R: AsyncBufRead + Unpin>(
         .map_err(|error| sidecarError::protocol(error.to_string()))
 }
 
+/// Proses sidecar beserta request yang menunggu dan penerima notifikasinya.
 pub struct sidecarClient {
     stdin: Mutex<ChildStdin>,
     child: Mutex<Child>,
     pending: pendingMap,
     subscribers: subscriberMap,
     nextId: AtomicU64,
-    /// Diset saat stdout sidecar berakhir, yaitu ketika proses keluar atau crash.
     exited: Arc<AtomicBool>,
 }
 
 impl sidecarClient {
+    /// Menjalankan proses sidecar tanpa jendela konsol dan memulai pembaca stdout dan stderr.
     pub async fn spawn(
         program: &Path,
         args: &[&str],
@@ -105,7 +109,6 @@ impl sidecarClient {
         }
         #[cfg(windows)]
         {
-            // CREATE_NO_WINDOW: sidecar tidak memunculkan jendela konsol.
             command.creation_flags(0x0800_0000);
         }
         let mut child = command.spawn()?;
@@ -137,13 +140,13 @@ impl sidecarClient {
         Ok((client, notificationReceiver))
     }
 
+    /// Mengirim request dan menunggu jawabannya.
     pub async fn request(&self, method: &str, params: Value) -> Result<Value, sidecarError> {
         let id = self.nextId.fetch_add(1, Ordering::Relaxed);
         self.requestWithId(id, method, params).await
     }
 
-    /// Request yang notifikasinya (dengan `requestId` sama) diteruskan ke `notifications`.
-    /// `onStart` menerima id request, yang dipakai untuk membatalkannya lewat `cancel`.
+    /// Mengirim request yang notifikasinya diteruskan ke penerima, dengan id dikabarkan lewat onStart.
     pub async fn requestStreaming(
         &self,
         method: &str,
@@ -159,12 +162,12 @@ impl sidecarClient {
         result
     }
 
-    /// Meminta sidecar menghentikan request yang sedang berjalan. Request itu lalu gagal dengan
-    /// error RPC berjenis `cancelled`.
+    /// Meminta sidecar membatalkan request yang sedang berjalan.
     pub async fn cancel(&self, targetId: u64) -> Result<(), sidecarError> {
         self.request("cancel", json!({"targetId": targetId})).await.map(|_| ())
     }
 
+    /// Mengirim request dengan id tertentu dan menunggu jawabannya.
     async fn requestWithId(&self, id: u64, method: &str, params: Value) -> Result<Value, sidecarError> {
         let (sender, receiver) = oneshot::channel();
         self.pending.lock().await.insert(id, sender);
@@ -180,10 +183,12 @@ impl sidecarClient {
         receiver.await.unwrap_or(Err(sidecarError::exited))
     }
 
+    /// Memeriksa apakah proses sidecar sudah berhenti.
     pub fn hasExited(&self) -> bool {
         self.exited.load(Ordering::SeqCst)
     }
 
+    /// Meminta sidecar keluar, lalu mematikannya jika tidak keluar dalam 3 detik.
     pub async fn shutdown(&self) -> Result<(), sidecarError> {
         let _ = tokio::time::timeout(Duration::from_secs(3), self.request("shutdown", json!({}))).await;
         let mut child = self.child.lock().await;
@@ -193,18 +198,21 @@ impl sidecarClient {
         Ok(())
     }
 
+    /// Mematikan proses sidecar.
     pub async fn kill(&self) -> Result<(), sidecarError> {
         self.child.lock().await.kill().await?;
         Ok(())
     }
 }
 
+/// Menulis dan mem-flush data ke stdin sidecar.
 async fn writeAll(stdin: &mut ChildStdin, data: &[u8]) -> Result<(), sidecarError> {
     stdin.write_all(data).await?;
     stdin.flush().await?;
     Ok(())
 }
 
+/// Membaca pesan stdout sampai berakhir, lalu menggagalkan semua request yang menunggu.
 async fn readLoop(
     mut reader: BufReader<ChildStdout>,
     pending: pendingMap,
@@ -216,12 +224,12 @@ async fn readLoop(
         routeMessage(message, &pending, &subscribers, &notifications).await;
     }
     exited.store(true, Ordering::SeqCst);
-    // Proses keluar atau stream rusak: semua request yang menunggu harus gagal, bukan menggantung.
     for (_, sender) in pending.lock().await.drain() {
         let _ = sender.send(Err(sidecarError::exited));
     }
 }
 
+/// Meneruskan jawaban ke request yang menunggu dan notifikasi ke penerimanya.
 async fn routeMessage(
     message: Value,
     pending: &pendingMap,
@@ -255,6 +263,7 @@ async fn routeMessage(
     }
 }
 
+/// Meneruskan stderr sidecar ke file log, atau ke stderr aplikasi.
 async fn stderrLoop(stderr: ChildStderr, stderrLog: Option<Arc<logFile>>) {
     let mut lines = BufReader::new(stderr).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -273,6 +282,7 @@ async fn stderrLoop(stderr: ChildStderr, stderrLog: Option<Arc<logFile>>) {
 mod tests {
     use super::*;
 
+    /// Pesan Unicode utuh setelah ditulis lalu dibaca.
     #[tokio::test]
     async fn encodeThenReadRoundTripsUnicode() {
         let payload = json!({"text": "é∑ kuantisasi"});
@@ -282,12 +292,14 @@ mod tests {
         assert_eq!(decoded, payload);
     }
 
+    /// Pesan tanpa Content-Length adalah error protokol.
     #[tokio::test]
     async fn missingContentLengthIsProtocolError() {
         let mut reader = BufReader::new(&b"X-Other: 1\r\n\r\n{}"[..]);
         assert!(matches!(readMessage(&mut reader).await, Err(sidecarError::protocol(_))));
     }
 
+    /// Stream kosong menghasilkan None.
     #[tokio::test]
     async fn emptyStreamReturnsNone() {
         let mut reader = BufReader::new(&b""[..]);

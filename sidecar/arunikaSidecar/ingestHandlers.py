@@ -1,5 +1,4 @@
-"""Method JSON-RPC untuk ingest (Architecture.md 5.2): ekstraksi, embedding, dan source guide."""
-
+# Method RPC ingest: ekstraksi sumber, embedding, dan source guide.
 import asyncio
 from dataclasses import asdict
 
@@ -8,15 +7,15 @@ from arunikaSidecar.runtimeConfig import runtimeState
 from arunikaSidecar.sourceGuide import guideCombine, guidePart
 
 
+# Menolak request yang parameter wajibnya kosong.
 def requireParams(params: dict, *names: str) -> None:
     missing = [name for name in names if params.get(name) in (None, "", [])]
     if missing:
         raise rpcError(-32602, f"missing parameters: {', '.join(missing)}")
 
 
+# Mengekstrak dokumen lalu memecahnya menjadi chunk.
 def extractAndChunk(path: str, kind: str) -> dict:
-    # Parser dan tokenizer diimpor saat pertama dipakai: impornya berat, dan harus terjadi
-    # setelah stdout dialihkan ke stderr (Architecture.md 5.1).
     from arunikaSidecar.chunker import chunkMarkdown
     from arunikaSidecar.parsers import extractDocument
 
@@ -31,23 +30,26 @@ def extractAndChunk(path: str, kind: str) -> dict:
     }
 
 
+# Mendaftarkan method ingest ke server RPC.
 def registerIngestHandlers(server: rpcServer, state: runtimeState) -> None:
+    # Handler source.extract yang berjalan di thread terpisah.
     async def sourceExtract(params: dict, context) -> dict:
         requireParams(params, "path", "kind")
-        # Parsing berjalan di thread lain agar ping dan chat tetap dijawab
-        # selama file besar diproses.
         return await asyncio.to_thread(extractAndChunk, params["path"], params["kind"])
 
+    # Handler embed.documents.
     async def embedDocuments(params: dict, context) -> dict:
         requireParams(params, "texts")
         vectors = await state.requireAdapter().embed(params["texts"], "document")
         return {"vectors": vectors}
 
+    # Handler embed.query.
     async def embedQuery(params: dict, context) -> dict:
         requireParams(params, "text")
         vectors = await state.requireAdapter().embed([params["text"]], "query")
         return {"vector": vectors[0]}
 
+    # Handler source.guidePart.
     async def sourceGuidePart(params: dict, context) -> dict:
         requireParams(params, "texts")
         return await guidePart(
@@ -57,6 +59,7 @@ def registerIngestHandlers(server: rpcServer, state: runtimeState) -> None:
             bool(params.get("isWholeSource")),
         )
 
+    # Handler source.guideCombine.
     async def sourceGuideCombine(params: dict, context) -> dict:
         requireParams(params, "parts")
         return await guideCombine(

@@ -1,5 +1,4 @@
-/* Gaya dasar dan skala tipografi Inter dari Arunika.figcraft (Foundations / Typography). */
-
+/* Gaya dasar aplikasi, skala tipografi, dan banner global. */
 :root {
   --font-family: "Inter Variable", "Segoe UI", sans-serif;
   --text-display: 600 32px/40px var(--font-family);
@@ -52,7 +51,6 @@ select {
   outline-offset: 2px;
 }
 
-/* Banner sidecar gagal di bawah AppBar (NFR-REL-01). */
 .sidecarBanner {
   display: flex;
   align-items: center;
@@ -63,7 +61,6 @@ select {
   color: var(--status-danger);
 }
 
-/* Banner masalah LM Studio di bawah AppBar (Milestone 6A): peringatan tenang, bukan error. */
 .runtimeBanner {
   display: flex;
   align-items: center;

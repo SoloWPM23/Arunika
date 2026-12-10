@@ -1,10 +1,4 @@
-//! Langkah job ingest dan re-index (Architecture.md bagian 6, 7.1, dan 7.4).
-//!
-//! Ingest: extract, embed per 32 chunk, guide per kelompok chunk, lalu gabungan guide.
-//! Re-index: embed ulang chunk yang sudah ada. Setiap langkah berisi paling banyak satu
-//! panggilan model, dan hasilnya ditulis dalam satu transaksi bersama posisi langkah
-//! berikutnya (JOB-04, NFR-REL-02).
-
+//! Langkah job ingest dan re-index: extract, embed, lalu source guide.
 use crate::aiGate::aiGate;
 use crate::db::dbError;
 use crate::db::jobRepository::{self, job};
@@ -20,10 +14,12 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// Jumlah chunk per batch embedding.
 pub const embedBatchSize: i64 = 32;
-/// Kelompok source guide paling sedikit sebesar ini, walau context window kecil.
+/// Anggaran token minimum per kelompok source guide.
 pub const minGuideBudget: i64 = 1024;
 
+/// Error satu langkah job beserta jenisnya.
 #[derive(Debug, Clone, PartialEq)]
 pub struct stepError {
     pub kind: String,
@@ -31,23 +27,27 @@ pub struct stepError {
 }
 
 impl stepError {
+    /// Membuat error langkah.
     pub fn new(kind: &str, message: impl Into<String>) -> Self {
         Self { kind: kind.into(), message: message.into() }
     }
 }
 
 impl From<dbError> for stepError {
+    /// Mengubah error database menjadi error langkah.
     fn from(error: dbError) -> Self {
         Self::new("internal", error.to_string())
     }
 }
 
 impl From<rusqlite::Error> for stepError {
+    /// Mengubah error SQLite menjadi error langkah.
     fn from(error: rusqlite::Error) -> Self {
         Self::new("internal", error.to_string())
     }
 }
 
+/// Hasil ekstraksi dari sidecar.
 #[derive(Debug, Clone, Deserialize)]
 pub struct extraction {
     pub markdown: String,
@@ -56,40 +56,48 @@ pub struct extraction {
     pub chunks: Vec<extractedChunk>,
 }
 
+/// Ringkasan dan topik source guide.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct guide {
     pub summary: String,
     pub topics: Vec<String>,
 }
 
-/// Panggilan ke sidecar yang dibutuhkan ingest. Diimplementasikan supervisor sidecar.
+/// Operasi sidecar yang dibutuhkan ingest.
 pub trait ingestBackend: Send + Sync {
+    /// Mengekstrak dan memecah file sumber.
     fn extract(&self, path: &Path, kind: &str) -> impl Future<Output = Result<extraction, stepError>> + Send;
+    /// Membuat embedding dokumen.
     fn embedDocuments(&self, texts: Vec<String>) -> impl Future<Output = Result<Vec<Vec<f32>>, stepError>> + Send;
+    /// Membuat guide untuk satu bagian atau seluruh sumber.
     fn guidePart(
         &self,
         texts: Vec<String>,
         outputLanguage: &str,
         isWholeSource: bool,
     ) -> impl Future<Output = Result<guide, stepError>> + Send;
+    /// Menggabungkan guide bagian.
     fn guideCombine(&self, parts: Vec<guide>, outputLanguage: &str) -> impl Future<Output = Result<guide, stepError>> + Send;
 }
 
+/// Pengaturan model untuk job ingest.
 pub struct ingestSettings {
     pub embeddingModel: String,
     pub contextWindow: u32,
 }
 
+/// Hasil satu langkah job.
 #[derive(Debug, PartialEq)]
 pub enum stepResult {
     next,
     done,
-    /// Sumber sudah dihapus pengguna; job berhenti tanpa error.
     sourceGone,
 }
 
+/// Slot folder data yang dibagi antar-thread.
 pub type dataSlot = Mutex<Option<openedDataDir>>;
 
+/// Menjalankan pekerjaan dengan koneksi dan folder data yang terbuka.
 fn withData<T>(data: &dataSlot, work: impl FnOnce(&mut Connection, &Path) -> Result<T, stepError>) -> Result<T, stepError> {
     let mut guard = data.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let opened = guard.as_mut().ok_or_else(|| stepError::new("internal", "data folder is not configured"))?;
@@ -97,7 +105,7 @@ fn withData<T>(data: &dataSlot, work: impl FnOnce(&mut Connection, &Path) -> Res
     work(&mut opened.connection, &dataDir)
 }
 
-/// Membagi chunk menjadi kelompok yang muat di context window untuk source guide.
+/// Membagi chunk menjadi kelompok yang muat di anggaran token.
 pub fn guideGroups(tokenCounts: &[i64], budget: i64) -> Vec<std::ops::Range<usize>> {
     let mut groups = Vec::new();
     let mut start = 0;
@@ -116,17 +124,17 @@ pub fn guideGroups(tokenCounts: &[i64], budget: i64) -> Vec<std::ops::Range<usiz
     groups
 }
 
+/// Anggaran token kelompok guide: setengah context window, dengan batas bawah.
 fn guideBudget(contextWindow: u32) -> i64 {
-    // Token dihitung dengan tokenizer nomic, bukan tokenizer chat model, jadi separuh context
-    // window dipakai sebagai batas aman. Sisanya untuk instruksi dan jawaban (NFR-PERF-07).
     (i64::from(contextWindow) / 2).max(minGuideBudget)
 }
 
+/// Mengambil id sumber job.
 fn sourceIdOf(job: &job) -> Result<String, stepError> {
     job.sourceId.clone().ok_or_else(|| stepError::new("internal", "job has no source"))
 }
 
-/// Menjalankan satu langkah job dan memperbarui `job.stepState`.
+/// Menjalankan satu langkah job ingest atau re-index dan menyimpan posisinya.
 pub async fn runStep<B: ingestBackend>(
     data: &dataSlot,
     gate: &Arc<aiGate>,
@@ -148,7 +156,6 @@ pub async fn runStep<B: ingestBackend>(
                 sources::setStatus(conn, &sourceId, "extracting", None, now)?;
                 Ok(sourcesDir(dataDir, &notebookId).map_err(|e| stepError::new("internal", e.to_string()))?.join(&storedFileName))
             })?;
-            // Parsing tidak memanggil model, jadi tidak lewat aiGate (Architecture.md bagian 6).
             let extracted = backend.extract(&path, &kind).await?;
             if extracted.chunks.is_empty() {
                 return Err(stepError::new("unsupportedContent", "no text could be extracted from this source"));
@@ -266,9 +273,7 @@ pub async fn runStep<B: ingestBackend>(
     Ok(stepResult::next)
 }
 
-/// Menjadwalkan re-index setelah embedding model diganti (SET-03, Architecture.md 7.4).
-/// Tabel vektor dibuat ulang otomatis dengan dimensi model baru pada batch embedding pertama.
-/// Selama proses, sumber tetap ditemukan lewat FTS5. Mengembalikan jumlah job yang diantrikan.
+/// Menghapus vektor lama lalu mengantrikan re-index untuk semua sumber yang punya chunk.
 pub fn scheduleReindex(tx: &Connection, newId: &mut dyn FnMut() -> String, now: i64) -> Result<usize, dbError> {
     tx.execute_batch(
         "DROP TABLE IF EXISTS chunkVectors;
@@ -276,8 +281,6 @@ pub fn scheduleReindex(tx: &Connection, newId: &mut dyn FnMut() -> String, now: 
          UPDATE sources SET embeddingModel = NULL;
          DELETE FROM jobs WHERE kind = 'reindexSource' AND status IN ('queued', 'failed');",
     )?;
-    // Sumber yang job ingest-nya masih menunggu embedding akan memakai model baru dengan sendirinya;
-    // sumber dengan chunk yang sudah ada di-embed ulang.
     let sourcesWithChunks: Vec<(String, String)> = {
         let mut statement = tx.prepare(
             "SELECT s.id, s.notebookId FROM sources s WHERE EXISTS (SELECT 1 FROM chunks c WHERE c.sourceId = s.id)
@@ -299,7 +302,7 @@ pub mod tests {
     use crate::storage::openDataDir;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// Backend palsu: vektor 3 dimensi dan guide tetap, dengan kegagalan yang bisa diatur.
+    /// Backend tiruan dengan vektor 3 dimensi, guide tetap, dan kegagalan yang bisa diatur.
     #[derive(Default)]
     pub struct fakeBackend {
         pub embedCalls: AtomicUsize,
@@ -309,6 +312,7 @@ pub mod tests {
     }
 
     impl ingestBackend for fakeBackend {
+        /// Membaca file sebagai teks dan memecahnya menjadi chunk tiruan.
         async fn extract(&self, path: &Path, _kind: &str) -> Result<extraction, stepError> {
             let text = std::fs::read_to_string(path).map_err(|e| stepError::new("parseFailed", e.to_string()))?;
             let count = self.chunkCount.max(1);
@@ -326,6 +330,7 @@ pub mod tests {
             Ok(extraction { markdown: text, pageCount: None, pageMap: None, chunks })
         }
 
+        /// Mengembalikan vektor tiruan atau kegagalan yang disiapkan.
         async fn embedDocuments(&self, texts: Vec<String>) -> Result<Vec<Vec<f32>>, stepError> {
             let call = self.embedCalls.fetch_add(1, Ordering::SeqCst);
             if self.failEmbedAt == Some(call) {
@@ -334,18 +339,32 @@ pub mod tests {
             Ok(texts.iter().map(|text| vec![text.len() as f32, 1.0, 0.5]).collect())
         }
 
+        /// Mengembalikan guide tiruan.
         async fn guidePart(&self, texts: Vec<String>, language: &str, whole: bool) -> Result<guide, stepError> {
             self.guideCalls.lock().unwrap().push(format!("part:{}:{language}:{whole}", texts.len()));
             Ok(guide { summary: format!("Summary of {} chunks.", texts.len()), topics: vec!["A".into(), "B".into(), "C".into()] })
         }
 
+        /// Mengembalikan guide gabungan tiruan.
         async fn guideCombine(&self, parts: Vec<guide>, language: &str) -> Result<guide, stepError> {
             self.guideCalls.lock().unwrap().push(format!("combine:{}:{language}", parts.len()));
             Ok(guide { summary: "Combined.".into(), topics: vec!["X".into(), "Y".into(), "Z".into()] })
         }
     }
 
-    /// Folder data berisi satu notebook dan satu sumber teks yang sudah diantrikan.
+    impl crate::studio::studioBackend for fakeBackend {
+        /// Mengembalikan error karena tidak dipakai tes ingest.
+        async fn embedQuery(&self, _text: &str) -> Result<Vec<f32>, stepError> {
+            Err(stepError::new("internal", "not used by ingest tests"))
+        }
+
+        /// Mengembalikan error karena tidak dipakai tes ingest.
+        async fn generateStudio(&self, _params: Value, _slot: &crate::chat::cancelSlot) -> Result<Value, stepError> {
+            Err(stepError::new("internal", "not used by ingest tests"))
+        }
+    }
+
+    /// Membuat folder data dengan satu notebook dan satu sumber teks yang sudah diantrikan.
     pub fn setup(dir: &tempfile::TempDir) -> dataSlot {
         let opened = openDataDir(dir.path()).unwrap();
         let conn = &opened.connection;
@@ -373,14 +392,17 @@ pub mod tests {
         Mutex::new(Some(opened))
     }
 
+    /// Mengambil job berikutnya.
     pub fn claim(data: &dataSlot) -> job {
         withData(data, |conn, _| Ok(jobRepository::claimNext(conn, 2)?)).unwrap().unwrap()
     }
 
+    /// Pengaturan ingest dengan context window tertentu.
     pub fn settings(contextWindow: u32) -> ingestSettings {
         ingestSettings { embeddingModel: "nomic".into(), contextWindow }
     }
 
+    /// Menjalankan langkah job sampai selesai dan mengembalikan jumlah langkahnya.
     async fn runToEnd(data: &dataSlot, backend: &fakeBackend, job: &mut job, contextWindow: u32) -> usize {
         let gate = aiGate::new(1);
         let mut steps = 0;
@@ -392,6 +414,7 @@ pub mod tests {
         }
     }
 
+    /// Kelompok guide muat di anggaran.
     #[test]
     fn groupsFitTheBudget() {
         assert_eq!(guideGroups(&[300, 300, 300, 300], 700), vec![0..2, 2..4]);
@@ -400,6 +423,7 @@ pub mod tests {
         assert!(guideGroups(&[], 700).is_empty());
     }
 
+    /// Sumber kecil berjalan dari extract sampai ready.
     #[tokio::test]
     async fn smallSourceGoesFromExtractToReady() {
         let dir = tempfile::tempdir().unwrap();
@@ -425,13 +449,13 @@ pub mod tests {
         assert_eq!((vectors, dimension.as_deref(), model.as_deref()), (2, Some("3"), Some("nomic")));
     }
 
+    /// Sumber panjang memakai guide per bagian lalu gabungan, dengan batch embedding 32.
     #[tokio::test]
     async fn longSourceUsesMapThenCombineAndBatchesOf32() {
         let dir = tempfile::tempdir().unwrap();
         let data = setup(&dir);
         let backend = fakeBackend { chunkCount: 40, ..Default::default() };
         let mut job = claim(&data);
-        // 40 chunk x 300 token dengan context 4096 (anggaran 2048): 6 chunk per kelompok, jadi 7 kelompok.
         runToEnd(&data, &backend, &mut job, 4096).await;
         assert_eq!(backend.embedCalls.load(Ordering::SeqCst), 2);
         let calls = backend.guideCalls.lock().unwrap().clone();
@@ -441,6 +465,7 @@ pub mod tests {
         assert_eq!((detail.summary.status.as_str(), detail.guideSummary.as_deref()), ("ready", Some("Combined.")));
     }
 
+    /// Embedding yang gagal dilanjutkan dari batch yang tersimpan.
     #[tokio::test]
     async fn failedEmbedResumesFromTheSavedBatch() {
         let dir = tempfile::tempdir().unwrap();
@@ -452,7 +477,6 @@ pub mod tests {
         assert_eq!(runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await, Ok(stepResult::next));
         let error = runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await.unwrap_err();
         assert_eq!(error.kind, "runtimeUnavailable");
-        // Aplikasi dibuka ulang: job dilanjutkan dari stepState yang tersimpan di database.
         withData(&data, |conn, _| Ok(jobRepository::recoverOnStartup(conn, 4)?)).unwrap();
         let mut resumed = claim(&data);
         assert_eq!(resumed.stepState, json!({"step": "embed", "nextOrdinal": 32}));
@@ -462,6 +486,7 @@ pub mod tests {
         assert_eq!(vectors, 40);
     }
 
+    /// Re-index membuat embedding lagi tanpa parsing ulang.
     #[tokio::test]
     async fn reindexEmbedsAgainWithoutParsing() {
         let dir = tempfile::tempdir().unwrap();
@@ -482,6 +507,7 @@ pub mod tests {
         assert_eq!(detail.summary.status, "ready");
     }
 
+    /// Mengganti embedding model menjadwalkan re-index.
     #[tokio::test]
     async fn changingTheEmbeddingModelSchedulesReindex() {
         let dir = tempfile::tempdir().unwrap();
@@ -493,7 +519,6 @@ pub mod tests {
         let scheduled = withData(&data, |conn, _| {
             let tx = conn.transaction()?;
             let count = scheduleReindex(&tx, &mut || { counter += 1; format!("r{counter}") }, 20)?;
-            // Penggantian kedua tidak menggandakan job re-index yang masih antri.
             let again = scheduleReindex(&tx, &mut || { counter += 1; format!("r{counter}") }, 21)?;
             tx.commit()?;
             Ok((count, again))
@@ -511,7 +536,6 @@ pub mod tests {
         })
         .unwrap();
         assert_eq!((tables, model, queued), (0, None, 1));
-        // Re-index membuat tabel vektor baru dan mengisi embeddingModel lagi.
         let mut reindex = claim(&data);
         runToEnd(&data, &backend, &mut reindex, 8192).await;
         let vectors: i64 =
@@ -519,6 +543,7 @@ pub mod tests {
         assert_eq!(vectors, 2);
     }
 
+    /// Sumber yang dihapus menghentikan job.
     #[tokio::test]
     async fn deletedSourceStopsTheJob() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,6 +1,4 @@
-//! Membuka folder data: struktur folder, database, migrasi, dan sisa penghapusan
-//! (Architecture.md bagian 8).
-
+//! Pembuka folder data: struktur folder, database, migrasi, dan sisa penghapusan.
 use crate::appConfig::{appConfig, currentConfigVersion, saveConfig};
 use crate::clock::nowMillis;
 use crate::db::{connection::openDatabase, dbError, migrations::migrate};
@@ -9,6 +7,7 @@ use rusqlite::Connection;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Folder data yang terbuka beserta koneksi database-nya.
 pub struct openedDataDir {
     pub dataDir: PathBuf,
     pub connection: Connection,
@@ -16,22 +15,24 @@ pub struct openedDataDir {
     pub pendingDeletesLeft: usize,
 }
 
+/// Path database di folder data.
 pub fn databasePath(dataDir: &Path) -> PathBuf {
     dataDir.join("arunika.db")
 }
 
+/// Membuat struktur folder, membuka dan memigrasi database, lalu memulihkan state yang tertinggal.
 pub fn openDataDir(dataDir: &Path) -> Result<openedDataDir, dbError> {
     for sub in ["notebooks", "logs", "backups"] {
         fs::create_dir_all(dataDir.join(sub))?;
     }
     let mut connection = openDatabase(&databasePath(dataDir))?;
     let schemaVersion = migrate(&mut connection, &dataDir.join("backups"), nowMillis())?;
-    // Jawaban yang masih `streaming` saat aplikasi dibuka berarti terputus (Schema.md 3.6).
     crate::db::chatRepository::failInterruptedAnswers(&connection)?;
     let pendingDeletesLeft = retryPendingDeletes(dataDir)?;
     Ok(openedDataDir { dataDir: dataDir.to_path_buf(), connection, schemaVersion, pendingDeletesLeft })
 }
 
+/// Membuka folder data lalu menyimpannya ke config.json.
 pub fn configureDataDir(configRoot: &Path, dataDir: &Path) -> Result<openedDataDir, dbError> {
     let opened = openDataDir(dataDir)?;
     saveConfig(
@@ -41,7 +42,7 @@ pub fn configureDataDir(configRoot: &Path, dataDir: &Path) -> Result<openedDataD
     Ok(opened)
 }
 
-/// Ruang disk tersisa untuk pengguna di drive folder data (SRC-16). None jika tidak terbaca.
+/// Mengembalikan ruang disk yang tersedia di drive folder.
 #[cfg(windows)]
 pub fn freeDiskBytes(path: &Path) -> Option<u64> {
     use windows::core::HSTRING;
@@ -51,12 +52,13 @@ pub fn freeDiskBytes(path: &Path) -> Option<u64> {
     Some(available)
 }
 
+/// Tanpa Windows, ruang disk tidak diketahui.
 #[cfg(not(windows))]
 pub fn freeDiskBytes(_path: &Path) -> Option<u64> {
     None
 }
 
-/// Total ukuran file di folder data, untuk statistik di Home (NBK-06).
+/// Menghitung total ukuran file di folder data.
 pub fn dataDirSize(dataDir: &Path) -> std::io::Result<u64> {
     let mut total = 0;
     let mut pending = vec![dataDir.to_path_buf()];
@@ -79,6 +81,7 @@ mod tests {
     use super::*;
     use crate::appConfig::loadConfig;
 
+    /// Pembukaan membuat struktur folder dan memigrasi database.
     #[test]
     fn openCreatesLayoutAndMigrates() {
         let root = tempfile::tempdir().unwrap();
@@ -92,6 +95,7 @@ mod tests {
         assert!(databasePath(&dataDir).is_file());
     }
 
+    /// Pembukaan ulang tidak mengubah apa pun.
     #[test]
     fn reopeningIsIdempotent() {
         let root = tempfile::tempdir().unwrap();
@@ -102,6 +106,7 @@ mod tests {
         assert_eq!(fs::read_dir(dataDir.join("backups")).unwrap().count(), 0);
     }
 
+    /// config.json hanya ditulis setelah pembukaan berhasil.
     #[test]
     fn configureWritesConfigOnlyAfterSuccess() {
         let root = tempfile::tempdir().unwrap();
@@ -110,13 +115,13 @@ mod tests {
         assert_eq!(opened.dataDir, dataDir);
         assert_eq!(loadConfig(root.path()).unwrap().unwrap().dataDir, dataDir);
 
-        // Folder data yang tidak bisa dibuat (path berupa file) tidak boleh menimpa config lama.
         let blocker = root.path().join("blocked");
         fs::write(&blocker, b"file, not a folder").unwrap();
         assert!(configureDataDir(root.path(), &blocker).is_err());
         assert_eq!(loadConfig(root.path()).unwrap().unwrap().dataDir, dataDir);
     }
 
+    /// Ukuran folder menjumlahkan file di subfolder.
     #[test]
     fn dataDirSizeSumsNestedFiles() {
         let root = tempfile::tempdir().unwrap();
@@ -126,6 +131,7 @@ mod tests {
         assert_eq!(dataDirSize(root.path()).unwrap(), 42);
     }
 
+    /// Ruang disk terbaca untuk folder yang ada.
     #[test]
     fn readsFreeDiskSpaceForAnExistingFolder() {
         let root = tempfile::tempdir().unwrap();

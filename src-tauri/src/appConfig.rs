@@ -1,37 +1,39 @@
-//! config.json di luar folder data, agar folder data bisa dipindah (Architecture.md bagian 8).
-
+//! Lokasi dan isi config.json yang menyimpan path folder data.
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+/// Versi format config.json.
 pub const currentConfigVersion: u32 = 1;
 
+/// Isi config.json.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct appConfig {
     pub configVersion: u32,
     pub dataDir: PathBuf,
 }
 
+/// Mengembalikan folder config sistem, atau ARUNIKA_CONFIG_ROOT jika diisi.
 pub fn systemConfigRoot() -> Option<PathBuf> {
-    // Build debug bisa diarahkan ke folder config lain lewat ARUNIKA_CONFIG_ROOT, dipakai eval agar
-    // notebook dan pengaturan pengguna tidak tersentuh. Build rilis tidak membaca variabel ini.
     #[cfg(debug_assertions)]
     if let Some(root) = std::env::var_os("ARUNIKA_CONFIG_ROOT") {
         return Some(PathBuf::from(root));
     }
-    // Di Windows ini adalah %APPDATA% (Roaming).
     dirs::config_dir()
 }
 
+/// Path config.json di dalam folder config.
 pub fn configPath(configRoot: &Path) -> PathBuf {
     configRoot.join("com.arunika.app").join("config.json")
 }
 
+/// Folder data default di dalam folder config.
 pub fn defaultDataDir(configRoot: &Path) -> PathBuf {
     configRoot.join("Arunika")
 }
 
+/// Membaca config.json, atau None jika belum ada.
 pub fn loadConfig(configRoot: &Path) -> io::Result<Option<appConfig>> {
     match fs::read_to_string(configPath(configRoot)) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -42,6 +44,7 @@ pub fn loadConfig(configRoot: &Path) -> io::Result<Option<appConfig>> {
     }
 }
 
+/// Menulis config.json lewat file sementara lalu rename.
 pub fn saveConfig(configRoot: &Path, config: &appConfig) -> io::Result<()> {
     let path = configPath(configRoot);
     fs::create_dir_all(path.parent().expect("config path has a parent"))?;
@@ -52,6 +55,7 @@ pub fn saveConfig(configRoot: &Path, config: &appConfig) -> io::Result<()> {
     fs::rename(&temporary, &path)
 }
 
+/// Mengambil folder OneDrive dari environment.
 pub fn oneDriveRootsFromEnv() -> Vec<PathBuf> {
     ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
         .iter()
@@ -61,11 +65,12 @@ pub fn oneDriveRootsFromEnv() -> Vec<PathBuf> {
         .collect()
 }
 
+/// Menyeragamkan path untuk perbandingan tanpa membedakan huruf besar.
 fn normalized(path: &Path) -> PathBuf {
     PathBuf::from(path.to_string_lossy().replace('/', "\\").to_lowercase())
 }
 
-/// Sinkronisasi OneDrive bisa merusak file SQLite, jadi onboarding memperingatkan (ONB-03).
+/// Memeriksa apakah path berada di dalam folder OneDrive.
 pub fn isInsideOneDrive(path: &Path, oneDriveRoots: &[PathBuf]) -> bool {
     let candidate = normalized(path);
     oneDriveRoots.iter().any(|root| candidate.starts_with(normalized(root)))
@@ -75,6 +80,7 @@ pub fn isInsideOneDrive(path: &Path, oneDriveRoots: &[PathBuf]) -> bool {
 mod tests {
     use super::*;
 
+    /// Path config dan folder data default.
     #[test]
     fn pathsFollowArchitecture() {
         let root = Path::new(r"C:\Users\me\AppData\Roaming");
@@ -82,6 +88,7 @@ mod tests {
         assert_eq!(defaultDataDir(root), root.join("Arunika"));
     }
 
+    /// Config yang belum ada bernilai None dan config tersimpan bisa dibaca lagi.
     #[test]
     fn missingConfigIsNoneAndSavedConfigLoads() {
         let root = tempfile::tempdir().unwrap();
@@ -97,6 +104,7 @@ mod tests {
         assert!(text.contains("\"configVersion\""));
     }
 
+    /// Config rusak menghasilkan error InvalidData.
     #[test]
     fn corruptConfigIsInvalidData() {
         let root = tempfile::tempdir().unwrap();
@@ -105,6 +113,7 @@ mod tests {
         assert_eq!(loadConfig(root.path()).unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 
+    /// Deteksi OneDrive tidak membedakan huruf besar dan memeriksa per komponen path.
     #[test]
     fn oneDriveDetectionIsCaseInsensitiveAndComponentWise() {
         let roots = vec![PathBuf::from(r"C:\Users\me\OneDrive")];

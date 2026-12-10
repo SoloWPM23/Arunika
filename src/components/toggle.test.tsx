@@ -1,7 +1,9 @@
+// Tes komponen Toggle.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Toggle } from "./toggle";
 
+// Menampilkan Toggle berlabel dan mengembalikan handler onChange tiruan.
 const renderToggle = (checked: boolean, disabled = false) => {
   const onChange = vi.fn();
   render(

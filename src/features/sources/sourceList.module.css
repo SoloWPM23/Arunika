@@ -1,4 +1,4 @@
-/* Source list di layar 03: baris 44px, padding 12, jarak 12; checkbox 20px radius 5. */
+/* Gaya daftar sumber, menu aksi, dan footer progres. */
 .list {
   display: flex;
   flex: 1;
@@ -158,7 +158,6 @@ span.rowMain {
   background: var(--border-default);
 }
 
-/* Footer: padding 12 20 14 20, latar bg/subtle (layar 03). */
 .footer {
   display: flex;
   flex-direction: column;

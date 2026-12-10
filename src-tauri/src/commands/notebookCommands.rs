@@ -1,11 +1,11 @@
-//! Command Home dan notebook (NBK-01 sampai NBK-06).
-
+//! Command Tauri untuk notebook di Home: daftar, buat, ubah, buka, hapus, dan statistik.
 use crate::clock::nowMillis;
 use crate::db::deletion;
 use crate::db::notebookRepository::{self as repository, notebookSort, notebookSummary};
 use crate::{appState, fileStore, storage, withConnection};
 use serde::Serialize;
 
+/// Statistik library untuk Settings.
 #[derive(Serialize)]
 pub struct libraryStats {
     pub notebookCount: i64,
@@ -13,14 +13,17 @@ pub struct libraryStats {
     pub dataBytes: u64,
 }
 
+/// Mengubah error menjadi teks.
 fn toText(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// Mengembalikan notebook, atau error jika tidak ditemukan.
 fn existing(found: Option<notebookSummary>) -> Result<notebookSummary, String> {
     found.ok_or_else(|| "notebook not found".to_string())
 }
 
+/// Mengambil daftar notebook sesuai pencarian dan urutan.
 #[tauri::command]
 pub async fn listNotebooks(
     state: tauri::State<'_, appState>,
@@ -30,6 +33,7 @@ pub async fn listNotebooks(
     withConnection(&state, |conn, _| repository::listNotebooks(conn, &search, sort).map_err(toText))
 }
 
+/// Membuat notebook baru.
 #[tauri::command]
 pub async fn createNotebook(
     state: tauri::State<'_, appState>,
@@ -41,6 +45,7 @@ pub async fn createNotebook(
     })
 }
 
+/// Mengganti judul notebook.
 #[tauri::command]
 pub async fn renameNotebook(
     state: tauri::State<'_, appState>,
@@ -53,6 +58,7 @@ pub async fn renameNotebook(
     })
 }
 
+/// Menyematkan atau melepas sematan notebook.
 #[tauri::command]
 pub async fn setNotebookPinned(
     state: tauri::State<'_, appState>,
@@ -65,6 +71,7 @@ pub async fn setNotebookPinned(
     })
 }
 
+/// Mencatat waktu buka notebook.
 #[tauri::command]
 pub async fn openNotebook(
     state: tauri::State<'_, appState>,
@@ -76,7 +83,7 @@ pub async fn openNotebook(
     })
 }
 
-/// Hapus permanen (NBK-04): baris database dulu, lalu folder notebook.
+/// Menghapus notebook dari database lalu folder file-nya.
 #[tauri::command]
 pub async fn deleteNotebook(state: tauri::State<'_, appState>, id: String) -> Result<(), String> {
     withConnection(&state, |conn, dataDir| {
@@ -86,6 +93,7 @@ pub async fn deleteNotebook(state: tauri::State<'_, appState>, id: String) -> Re
     })
 }
 
+/// Menghitung jumlah notebook, sumber, dan ukuran folder data.
 #[tauri::command]
 pub async fn getLibraryStats(state: tauri::State<'_, appState>) -> Result<libraryStats, String> {
     withConnection(&state, |conn, dataDir| {

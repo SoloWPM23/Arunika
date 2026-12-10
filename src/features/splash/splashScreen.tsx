@@ -1,5 +1,4 @@
-// Splash saat Arunika dibuka (Milestone 6A): status penyiapan LM Studio dan model, lalu jendela utama
-// dibuka oleh Rust. Jika kendali otomatis tidak aktif, splash hanya tampil selama pemeriksaan awal.
+// Splash saat Arunika dibuka: progres penyiapan LM Studio dan model.
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,6 +8,7 @@ import { tauriApi, type startupProgress } from "../../lib/tauriApi";
 import { applyTheme, resolveTheme, systemPrefersDark } from "../../lib/theme";
 import styles from "./splashScreen.module.css";
 
+// Menyusun teks status startup dari langkah atau masalahnya.
 function statusText(t: TFunction, progress: startupProgress) {
   if (progress.issue) {
     return progress.issue.kind === "serverStart"
@@ -28,13 +28,13 @@ function statusText(t: TFunction, progress: startupProgress) {
   }
 }
 
+// Splash yang menerapkan tema dan bahasa lalu menampilkan progres startup.
 export function SplashScreen() {
   const { t, i18n } = useTranslation();
   const [progress, setProgress] = useState<startupProgress | null>(null);
 
   useEffect(() => {
-    // Jendela ditampilkan setelah tema dan bahasa diterapkan. requestAnimationFrame tidak dipakai, karena
-    // WebView2 tidak menjalankannya selama jendela masih tersembunyi.
+    // Menampilkan jendela splash.
     const show = () => void tauriApi.showCurrentWindow().catch(() => {});
     tauriApi
       .getUiSettings()
@@ -47,7 +47,6 @@ export function SplashScreen() {
     let unlisten: (() => void) | undefined;
     let active = true;
     void tauriApi.onStartupProgress(setProgress).then((stop) => (active ? (unlisten = stop) : stop()));
-    // Progres dibaca setelah listener terpasang agar tidak ada event yang terlewat.
     void tauriApi
       .getStartupProgress()
       .then((current) => setProgress((latest) => latest ?? current))

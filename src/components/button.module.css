@@ -1,3 +1,4 @@
+/* Gaya tombol teks dan tombol ikon. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -12,7 +13,6 @@
   white-space: nowrap;
 }
 
-/* Tombol berikon: padding kiri 12, kanan 16 (Button/Primary dan Button/Secondary). */
 .withIcon {
   padding-left: var(--space-3);
 }

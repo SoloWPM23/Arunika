@@ -1,4 +1,4 @@
-// Onboarding langkah 2: menghubungkan LM Studio dan memilih model (ONB-04 sampai ONB-08, layar 01).
+// Langkah onboarding kedua: menghubungkan LM Studio dan memilih chat model serta embedding model.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -10,10 +10,12 @@ import { defaultModel, hostOf, statusTone } from "../../lib/runtime";
 import { tauriApi, type runtimeOverview } from "../../lib/tauriApi";
 import styles from "./onboardingScreen.module.css";
 
+// Jeda deteksi ulang saat LM Studio belum terhubung.
 const redetectMs = 5000;
 
 type modelStepProps = { onBack: () => void; onFinished: () => void };
 
+// Langkah pemilihan runtime dan model.
 export function ModelStep({ onBack, onFinished }: modelStepProps) {
   const { t } = useTranslation();
   const [runtime, setRuntime] = useState<runtimeOverview | null>(null);
@@ -23,6 +25,7 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Mendeteksi LM Studio dan memilih model bawaan.
   const detect = useCallback(async () => {
     setChecking(true);
     try {
@@ -41,7 +44,6 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
     void detect();
   }, [detect]);
 
-  // Selama LM Studio belum terhubung, deteksi diulang setiap 5 detik (ONB-06).
   const connected = runtime?.status === "connected";
   useEffect(() => {
     if (!runtime || connected) return;
@@ -52,6 +54,7 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
   const noEmbedding = connected && runtime?.embeddingModels.length === 0;
   const canContinue = connected && !!chatModel && !!embeddingModel && !saving;
 
+  // Menyimpan pilihan model lalu lanjut ke langkah berikutnya.
   const finish = async () => {
     if (!runtime || !chatModel || !embeddingModel) return;
     setSaving(true);

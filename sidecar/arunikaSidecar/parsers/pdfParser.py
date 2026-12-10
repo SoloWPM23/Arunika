@@ -1,14 +1,4 @@
-"""Parser PDF dengan PyMuPDF (SRC-08, SRC-09).
-
-- Urutan baca mengikuti urutan konten PDF. Pengurutan posisi (`sort=True`) mencampur kolom
-  pada makalah dua kolom, jadi tidak dipakai.
-- Heading dikenali dari ukuran font: blok pendek dengan font paling tidak 1,15 kali teks isi.
-  Ukuran yang lebih besar mendapat level lebih tinggi.
-- Teks yang tidak horizontal (misalnya watermark arXiv di tepi halaman) dilewati.
-- Huruf awal besar (drop cap) digabung ke paragraf sesudahnya.
-- Nomor halaman setiap blok dicatat lewat pageMap.
-"""
-
+# Parser PDF menjadi Markdown dengan heading dari ukuran font dan peta halaman.
 from collections import Counter
 
 import pymupdf
@@ -16,31 +6,31 @@ import pymupdf
 from arunikaSidecar.parsers.markdownBuilder import cleanInline, extractedDocument, markdownBuilder
 from arunikaSidecar.runtimeAdapter import runtimeError
 
+# Rasio ukuran font terhadap font isi agar dianggap heading.
 headingRatio = 1.15
+# Panjang maksimum teks heading.
 maxHeadingChars = 200
-# PDF dianggap hasil scan jika rata-rata teksnya kurang dari ini per halaman.
+# Rata-rata karakter per halaman minimum agar PDF tidak dianggap hasil scan.
 minCharsPerPage = 20
+# Karakter awalan item daftar.
 bulletPrefixes = ("•", "●", "▪")
 
 
+# Memeriksa apakah baris teks horizontal.
 def isHorizontal(line: dict) -> bool:
     dx, dy = line.get("dir", (1.0, 0.0))
     return dx > 0.9 and abs(dy) < 0.1
 
 
+# Menyambung baris, termasuk kata yang terpotong tanda hubung.
 def joinLine(text: str, lineText: str) -> str:
-    """Kata yang terpotong tanda hubung di akhir baris disambung."""
     if text.endswith("-") and lineText[:1].islower():
         return text[:-1] + lineText
     return f"{text} {lineText}" if text else lineText
 
 
+# Memecah blok PDF menjadi segmen berukuran font sama.
 def blockSegments(block: dict) -> list[tuple[str, float]]:
-    """Memecah satu blok menjadi segmen berukuran font sama.
-
-    Heading yang berada satu blok dengan paragraf sesudahnya (misalnya "4.2 Judul" lalu isi
-    di baris berikutnya) dengan begitu tetap terpisah dari paragrafnya.
-    """
     segments: list[tuple[str, float]] = []
     for line in block.get("lines", []):
         if not isHorizontal(line):
@@ -57,11 +47,13 @@ def blockSegments(block: dict) -> list[tuple[str, float]]:
     return [(cleanInline(text), size) for text, size in segments if cleanInline(text)]
 
 
+# Memeriksa apakah teks cukup pendek dan berhuruf untuk dianggap heading.
 def looksLikeHeading(text: str) -> bool:
     letters = sum(character.isalpha() for character in text)
     return 3 <= len(text) <= maxHeadingChars and letters >= 3
 
 
+# Mengubah PDF menjadi Markdown dan menolak PDF terkunci atau tanpa lapisan teks.
 def parsePdf(path: str) -> extractedDocument:
     try:
         doc = pymupdf.open(path)
@@ -90,6 +82,7 @@ def parsePdf(path: str) -> extractedDocument:
             )
 
         bodySize = sizeChars.most_common(1)[0][0]
+        # Memeriksa apakah ukuran font termasuk ukuran heading.
         isHeadingSize = lambda size: size >= bodySize * headingRatio  # noqa: E731
         headingSizes = sorted(
             {

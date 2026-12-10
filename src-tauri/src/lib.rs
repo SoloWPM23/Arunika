@@ -1,3 +1,4 @@
+//! Inti aplikasi Tauri: state bersama, command dasar, task latar, dan penutupan aplikasi.
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub mod aiGate;
@@ -21,6 +22,7 @@ pub mod runtimeUrl;
 pub mod sidecarClient;
 pub mod sidecarSupervisor;
 pub mod storage;
+pub mod studio;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -29,24 +31,21 @@ use std::sync::{Arc, Mutex};
 use tauri::{Emitter, Manager};
 use tokio::sync::Notify;
 
+/// State bersama aplikasi yang dipakai semua command.
 pub(crate) struct appState {
     pub(crate) supervisor: Arc<sidecarSupervisor::sidecarSupervisor>,
-    /// Lokasi logs/sidecar.log; berubah saat folder data dikonfigurasi.
     sidecarLogPath: Arc<Mutex<Option<PathBuf>>>,
     pub(crate) gate: Arc<aiGate::aiGate>,
-    /// Membangunkan worker job saat ada job baru (Architecture.md bagian 6).
     pub(crate) jobWake: Arc<Notify>,
     configRoot: Option<PathBuf>,
     pub(crate) data: Mutex<Option<storage::openedDataDir>>,
     lastError: Mutex<Option<String>>,
-    /// Dibaca sekali saat aplikasi start (Architecture.md bagian 9.1).
     pub(crate) vramBytes: Option<u64>,
-    /// Kendali otomatis LM Studio (Milestone 6A).
     pub(crate) control: Mutex<commands::runtimeControlCommands::controlState>,
-    /// Jawaban chat yang sedang ditulis, per notebook, untuk Stop (CHT-08).
     pub(crate) activeAnswers: Mutex<std::collections::HashMap<String, Arc<chat::cancelSlot>>>,
 }
 
+/// Status folder data dan onboarding untuk UI.
 #[derive(Serialize)]
 struct appStatus {
     configured: bool,
@@ -57,11 +56,12 @@ struct appStatus {
     onboardingCompleted: bool,
 }
 
+/// Mengunci mutex, termasuk setelah poisoned.
 pub(crate) fn lockOrRecover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Menjalankan pekerjaan database. Gagal jika folder data belum dikonfigurasi.
+/// Menjalankan pekerjaan database, gagal jika folder data belum dikonfigurasi.
 pub(crate) fn withConnection<T>(
     state: &appState,
     work: impl FnOnce(&mut rusqlite::Connection, &Path) -> Result<T, String>,
@@ -72,6 +72,7 @@ pub(crate) fn withConnection<T>(
     work(&mut opened.connection, &dataDir)
 }
 
+/// Menyusun status aplikasi saat ini.
 fn currentStatus(state: &appState) -> appStatus {
     let data = lockOrRecover(&state.data);
     appStatus {
@@ -90,16 +91,17 @@ fn currentStatus(state: &appState) -> appStatus {
     }
 }
 
-// Mode dev: memakai venv sidecar di repo. Path build release ditangani di Milestone 8.
+/// Folder sidecar di repo untuk mode dev.
 fn devSidecarDir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar")
 }
 
+/// Path log sidecar di dalam folder data.
 fn sidecarLogPathFor(dataDir: &Path) -> PathBuf {
     dataDir.join("logs").join("sidecar.log")
 }
 
-/// Cara menjalankan sidecar. Dipakai supervisor setiap kali sidecar perlu dijalankan (ulang).
+/// Membuat launcher yang menjalankan sidecar dengan log ke folder data.
 fn sidecarLauncher(logPath: Arc<Mutex<Option<PathBuf>>>) -> sidecarSupervisor::launcher {
     Arc::new(move || {
         let log = lockOrRecover(&logPath)
@@ -116,6 +118,7 @@ fn sidecarLauncher(logPath: Arc<Mutex<Option<PathBuf>>>) -> sidecarSupervisor::l
     })
 }
 
+/// Mengambil info versi sidecar lewat initialize.
 #[tauri::command]
 async fn getSidecarInfo(state: tauri::State<'_, appState>) -> Result<Value, String> {
     state
@@ -125,11 +128,13 @@ async fn getSidecarInfo(state: tauri::State<'_, appState>) -> Result<Value, Stri
         .map_err(|error| error.to_string())
 }
 
+/// Mengambil status aplikasi.
 #[tauri::command]
 async fn getAppStatus(state: tauri::State<'_, appState>) -> Result<appStatus, String> {
     Ok(currentStatus(&state))
 }
 
+/// Mengonfigurasi folder data lalu membangunkan worker job.
 #[tauri::command]
 async fn configureDataDir(
     state: tauri::State<'_, appState>,
@@ -145,18 +150,18 @@ async fn configureDataDir(
     Ok(currentStatus(&state))
 }
 
+/// Memeriksa apakah folder berada di dalam OneDrive.
 #[tauri::command]
 async fn checkOneDrive(dataDir: String) -> Result<bool, String> {
     Ok(appConfig::isInsideOneDrive(Path::new(&dataDir), &appConfig::oneDriveRootsFromEnv()))
 }
 
-/// Menutup koneksi database. Penutupan koneksi terakhir menjalankan checkpoint WAL
-/// dan menghapus file -wal serta -shm.
+/// Menutup koneksi database agar WAL di-checkpoint.
 fn closeDataDir(state: &appState) {
     drop(lockOrRecover(&state.data).take());
 }
 
-/// Membuka folder data yang sudah dikonfigurasi. Kegagalan disimpan untuk ditampilkan UI.
+/// Membuka folder data dari config.json dan mengembalikan error-nya untuk UI.
 fn openConfiguredDataDir(configRoot: Option<&Path>) -> (Option<storage::openedDataDir>, Option<String>) {
     let Some(root) = configRoot else {
         return (None, Some("config folder is not available".into()));
@@ -171,6 +176,7 @@ fn openConfiguredDataDir(configRoot: Option<&Path>) -> (Option<storage::openedDa
     }
 }
 
+/// Menjalankan aplikasi: state, task latar, command, dan langkah penutupan.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let configRoot = appConfig::systemConfigRoot();
@@ -194,9 +200,7 @@ pub fn run() {
             activeAnswers: Mutex::new(Default::default()),
         })
         .setup(|app| {
-            // Splash tampil selama LM Studio dan model disiapkan, lalu jendela utama dibuka (Milestone 6A).
             tauri::async_runtime::spawn(commands::runtimeControlCommands::runStartupFlow(app.handle().clone()));
-            // Jika onboarding sudah selesai, sidecar langsung dikonfigurasi (Architecture.md 5.5).
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<appState>();
@@ -213,19 +217,18 @@ pub fn run() {
                     }
                 }
             });
-            // Worker job: memproses antrian ingest dan re-index di latar.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<appState>();
                 let notify = |job: &db::jobRepository::job| {
                     if let Some(notebookId) = &job.notebookId {
-                        let _ = handle.emit("sourcesChanged", json!({"notebookId": notebookId}));
+                        let event = if job.kind == "generateStudio" { "studioChanged" } else { "sourcesChanged" };
+                        let _ = handle.emit(event, json!({"notebookId": notebookId}));
                     }
                 };
                 jobWorker::runWorker(&state.data, &state.gate, &*state.supervisor, &state.jobWake, &clock::nowMillis, &notify)
                     .await;
             });
-            // Ping berkala untuk mendeteksi sidecar yang macet (Architecture.md 5.5).
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<appState>();
@@ -284,17 +287,23 @@ pub fn run() {
             commands::noteCommands::updateNote,
             commands::noteCommands::deleteNote,
             commands::noteCommands::saveResponseToNote,
-            commands::noteCommands::convertNoteToSource
+            commands::noteCommands::convertNoteToSource,
+            commands::studioCommands::getStudioOptions,
+            commands::studioCommands::generateStudio,
+            commands::studioCommands::listStudioOutputs,
+            commands::studioCommands::getStudioOutput,
+            commands::studioCommands::retryStudioOutput,
+            commands::studioCommands::renameStudioOutput,
+            commands::studioCommands::deleteStudioOutput,
+            commands::studioCommands::getReportMarkdown,
+            commands::studioCommands::exportReportMarkdown
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        // Tauri mengakhiri proses tanpa menjalankan destructor state, jadi koneksi ditutup di sini.
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<appState>();
-                // Model dilepas dan server dimatikan selagi pengaturan masih bisa dibaca dari database.
                 commands::runtimeControlCommands::releaseOnExit(&state);
-                // Sidecar diminta keluar dengan shutdown (dimatikan paksa setelah 3 detik).
                 tauri::async_runtime::block_on(state.supervisor.shutdown());
                 closeDataDir(&state);
             }
@@ -305,6 +314,7 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    /// Menutup folder data melakukan checkpoint dan menghapus file WAL.
     #[test]
     fn closeDataDirCheckpointsAndRemovesWal() {
         let root = tempfile::tempdir().unwrap();

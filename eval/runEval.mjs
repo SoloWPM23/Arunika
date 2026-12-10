@@ -1,31 +1,27 @@
-// Eval chat Arunika (NFR-QUAL-01 sampai 03) lewat aplikasi yang sedang berjalan.
-//
-// Arunika (build debug) dijalankan dengan folder config terpisah dan port debug WebView2:
-//   ARUNIKA_CONFIG_ROOT=<folderEval> WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 npm run tauri dev
-// Lalu dari root repo:
-//   node eval/runEval.mjs --data <folderEval>/data [--runs 3] [--only q01,q23] [--no-custom] [--out docs/evalResults]
-//
-// Skrip memanggil command Tauri lewat CDP, jadi retrieval, prompt, dan sidecar yang diuji adalah
-// kode aplikasi yang sebenarnya. Notebook dan pengaturan pengguna tidak tersentuh karena aplikasi
-// memakai folder config eval.
+// Eval chat Arunika lewat aplikasi yang sedang berjalan, dengan laporan Markdown dan JSON.
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
+// Folder akar repo.
 const repoRoot = path.resolve(import.meta.dirname, "..");
+// Argumen command line yang sudah diurai.
 const options = parseArgs(process.argv.slice(2));
 const chatModel = "google/gemma-4-e2b";
 const embeddingModel = "text-embedding-nomic-embed-text-v1.5";
 const baseUrl = options.url ?? "http://127.0.0.1:505";
 const notebookTitle = "Eval chat";
+// Batas waktu satu jawaban sebelum dibatalkan.
 const answerTimeoutMs = 240_000;
-// Soal dan peran untuk uji kepatuhan gaya Custom; dinilai manual dari transkrip di laporan.
+// Soal yang dipakai untuk uji gaya Custom.
 const customQuestionIds = ["q01", "q05", "q09", "q13", "q28"];
+// Peran yang dipakai untuk uji gaya Custom.
 const customRoles = [
   "Act as a thesis supervisor who questions every claim and asks which evidence supports it.",
   "Explain like a friendly high school teacher, using simple words and one everyday analogy.",
 ];
 
+// Mengurai argumen command line.
 function parseArgs(args) {
   const parsed = { runs: 3, custom: true, out: "docs/evalResults" };
   for (let index = 0; index < args.length; index += 1) {
@@ -43,8 +39,7 @@ function parseArgs(args) {
   return parsed;
 }
 
-// ---------- CDP ----------
-
+// Mencari jendela utama Arunika lewat port debug WebView2.
 async function connectMainWindow(port) {
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   for (const target of targets.filter((item) => item.type === "page")) {
@@ -56,21 +51,31 @@ async function connectMainWindow(port) {
   throw new Error("main window not found; is Arunika running with the debug port?");
 }
 
+// Membuka sesi CDP yang menolak request tertunda jika koneksi tertutup.
 function cdpSession(url) {
   const socket = new WebSocket(url);
   const pending = new Map();
   let nextId = 1;
+  let closed = null;
   socket.onmessage = (event) => {
     const reply = JSON.parse(event.data);
-    pending.get(reply.id)?.(reply);
+    pending.get(reply.id)?.resolve(reply);
     pending.delete(reply.id);
   };
+  socket.onclose = () => {
+    closed = new Error("the connection to Arunika closed; was the app closed during the eval?");
+    for (const { reject } of pending.values()) reject(closed);
+    pending.clear();
+  };
+  // Mengirim perintah CDP dan menunggu balasannya.
   const send = (method, params) =>
-    new Promise((resolve) => {
+    new Promise((resolve, reject) => {
+      if (closed) return reject(closed);
       const id = nextId++;
-      pending.set(id, resolve);
+      pending.set(id, { resolve, reject });
       socket.send(JSON.stringify({ id, method, params }));
     });
+  // Mengevaluasi ekspresi JavaScript di jendela Arunika.
   const evaluate = async (expression) => {
     const reply = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     if (reply.error) throw new Error(reply.error.message);
@@ -85,11 +90,13 @@ function cdpSession(url) {
   });
 }
 
+// Sesi CDP ke jendela utama.
 let session;
+// Memanggil command Tauri lewat jendela Arunika.
 const call = (command, args = {}) =>
   session.evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
 
-/** askQuestion butuh Channel; event stream tidak dipakai, hasil akhirnya dikembalikan command. */
+// Mengirim pertanyaan lewat askQuestion dengan channel kosong dan mengembalikan pesan akhirnya.
 const ask = (notebookId, question) =>
   session.evaluate(`(async () => {
     const internals = window.__TAURI_INTERNALS__;
@@ -102,10 +109,10 @@ const ask = (notebookId, question) =>
     }
   })()`);
 
+// Menunggu beberapa milidetik.
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// ---------- Persiapan notebook ----------
-
+// Menyiapkan folder data, pengaturan runtime, dan notebook eval sampai semua fixture ready.
 async function prepareNotebook() {
   const status = await call("getAppStatus");
   if (!status.configured) await call("configureDataDir", { dataDir: path.resolve(options.data) });
@@ -133,9 +140,9 @@ async function prepareNotebook() {
   }
 }
 
+// Menjawab satu soal dengan konfigurasi tertentu dan mencatat waktunya.
 async function answer(notebookId, question, config) {
   await call("saveChatConfig", { notebookId, config });
-  // Setiap soal dijawab tanpa riwayat, agar soal sebelumnya tidak memengaruhi jawaban.
   await call("clearChat", { notebookId });
   const started = Date.now();
   const timeout = setTimeout(() => void call("cancelAnswer", { notebookId }), answerTimeoutMs);
@@ -147,10 +154,10 @@ async function answer(notebookId, question, config) {
   }
 }
 
-// ---------- Penilaian (matchingRules di evalQuestions.json) ----------
-
+// Entitas HTML yang diterjemahkan saat normalisasi.
 const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
+// Menyeragamkan teks untuk perbandingan: entitas, Unicode, tanda kutip, tanda hubung, spasi, dan huruf.
 function normalize(text) {
   return text
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, code) => {
@@ -166,9 +173,10 @@ function normalize(text) {
     .toLowerCase();
 }
 
-/** Untuk fakta kunci, koma dan titik di antara angka dianggap setara. */
+// Menyeragamkan teks fakta kunci dengan koma desimal dianggap titik.
 const normalizeFact = (text) => normalize(text).replace(/(\d),(\d)/g, "$1.$2");
 
+// Menilai satu jawaban: sitasi benar, passage acuan, fakta kunci, dan penolakan.
 function score(question, message) {
   const quotes = question.references.map((reference) => normalize(reference.quote));
   const cited = message.citations.map((citation) => ({
@@ -183,13 +191,11 @@ function score(question, message) {
     correctCitations: cited.filter((item) => item.correct).length,
     referencesFound: quotes.filter((quote) => message.citations.some((citation) => normalize(citation.excerpt).includes(quote))).length,
     keyFacts: question.keyFacts.length === 0 || question.keyFacts.every((fact) => content.includes(normalizeFact(fact))),
-    // Out-of-scope benar jika notFound, atau jawaban tanpa sitasi (diperiksa manual).
     refusedCorrectly: question.type === "outOfScope" ? message.status === "notFound" || cited.length === 0 : null,
   };
 }
 
-// ---------- Ambang relevansi (CHT-04) ----------
-
+// Membuat embedding lewat LM Studio per 32 teks.
 async function embed(texts, prefix) {
   const vectors = [];
   for (let start = 0; start < texts.length; start += 32) {
@@ -204,6 +210,7 @@ async function embed(texts, prefix) {
   return vectors;
 }
 
+// Menghitung kemiripan cosine dua vektor.
 const cosine = (a, b) => {
   let dot = 0;
   let normA = 0;
@@ -216,7 +223,7 @@ const cosine = (a, b) => {
   return dot / Math.sqrt(normA * normB);
 };
 
-/** Cosine passage terbaik per soal, dengan prefiks yang sama dengan aplikasi (embeddingPrefixes.json). */
+// Mengukur cosine passage terbaik per soal dengan prefiks yang sama dengan aplikasi.
 async function measureThreshold(notebookId, questions) {
   const rules = JSON.parse(fs.readFileSync(path.join(repoRoot, "src-tauri", "resources", "embeddingPrefixes.json"), "utf8"));
   const prefixes = rules.rules.find((rule) => embeddingModel.includes(rule.match)) ?? { document: "", query: "" };
@@ -232,10 +239,10 @@ async function measureThreshold(notebookId, questions) {
   }));
 }
 
-// ---------- Laporan ----------
-
+// Menghitung persentase, atau "-" jika pembagi nol.
 const percent = (part, whole) => (whole === 0 ? "-" : `${((100 * part) / whole).toFixed(1)}%`);
 
+// Merangkum metrik satu putaran.
 function summarize(rows) {
   const inScope = rows.filter((row) => row.type !== "outOfScope");
   const answered = inScope.filter((row) => row.score.status === "complete");
@@ -255,11 +262,13 @@ function summarize(rows) {
   };
 }
 
+// Mengambil median.
 const median = (values) => {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
 };
 
+// Menyusun laporan Markdown eval.
 function report({ date, runs, custom, threshold }) {
   const lines = [`# Eval chat ${date}`, ""];
   lines.push(`Model chat \`${chatModel}\` (context 8192), embedding \`${embeddingModel}\`, LM Studio di ${baseUrl}.`);
@@ -307,8 +316,7 @@ function report({ date, runs, custom, threshold }) {
   return lines.join("\n") + "\n";
 }
 
-// ---------- Main ----------
-
+// Menjalankan eval: menyiapkan notebook, menjawab semua soal per putaran, lalu menulis laporan.
 async function main() {
   const evalSet = JSON.parse(fs.readFileSync(path.join(repoRoot, "eval", "evalQuestions.json"), "utf8"));
   const questions = evalSet.questions.filter((question) => !options.only || options.only.includes(question.id));
@@ -339,7 +347,6 @@ async function main() {
   }
   await call("clearChat", { notebookId: notebook.id });
   const threshold = await measureThreshold(notebook.id, questions);
-  // Tanggal lokal, bukan UTC, agar nama laporan sama dengan hari eval dijalankan.
   const date = new Date().toLocaleDateString("sv-SE");
   const outDir = path.resolve(repoRoot, options.out);
   fs.mkdirSync(outDir, { recursive: true });

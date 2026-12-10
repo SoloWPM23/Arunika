@@ -1,4 +1,4 @@
-/* Teks sumber di layar 09: paragraf 14/24, heading 15 semibold, passage dikutip bergaris dawn. */
+/* Gaya teks sumber dan sorotan passage yang dikutip. */
 .view {
   display: flex;
   flex-direction: column;

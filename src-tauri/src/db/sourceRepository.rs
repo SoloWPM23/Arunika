@@ -1,19 +1,19 @@
-//! Sumber, teks hasil ekstraksi, dan chunk (Schema.md 3.3 sampai 3.5).
-
+//! Penyimpanan sumber, teks hasil ekstraksi, chunk, dan source guide.
 use super::dbError;
 use super::vectorTable::vectorTableDimension;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Batas sumber per notebook (SRC-16).
+/// Batas jumlah sumber per notebook.
 pub const maxSourcesPerNotebook: i64 = 300;
+/// Panjang maksimum judul sumber.
 pub const maxTitleLength: usize = 200;
 
-/// Ekstensi file yang diterima (SRC-01), dipakai filter dialog pemilih file.
+/// Ekstensi file yang diterima.
 pub const supportedExtensions: [&str; 8] = ["pdf", "docx", "txt", "md", "markdown", "epub", "html", "htm"];
 
-/// Jenis sumber dari ekstensi file (SRC-01). `.md` disimpan sebagai `markdown`.
+/// Menentukan jenis sumber dari ekstensi file.
 pub fn kindForExtension(extension: &str) -> Option<&'static str> {
     match extension.to_ascii_lowercase().as_str() {
         "pdf" => Some("pdf"),
@@ -26,6 +26,7 @@ pub fn kindForExtension(extension: &str) -> Option<&'static str> {
     }
 }
 
+/// Ringkasan sumber untuk panel Sources, termasuk progres job aktif.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct sourceSummary {
     pub id: String,
@@ -40,13 +41,13 @@ pub struct sourceSummary {
     pub errorMessage: Option<String>,
     pub isSelected: bool,
     pub chunkCount: i64,
-    /// Progres job ingest atau re-index yang sedang berjalan untuk sumber ini (SRC-06).
     pub progress: Option<f64>,
     pub progressLabel: Option<String>,
     pub createdAt: i64,
     pub updatedAt: i64,
 }
 
+/// Detail sumber untuk viewer: ringkasan, guide, Markdown, dan peta halaman.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct sourceDetail {
     #[serde(flatten)]
@@ -57,6 +58,7 @@ pub struct sourceDetail {
     pub pageMap: Option<Value>,
 }
 
+/// Data sumber baru yang akan disimpan.
 pub struct newSource<'a> {
     pub id: &'a str,
     pub notebookId: &'a str,
@@ -66,17 +68,17 @@ pub struct newSource<'a> {
     pub storedFileName: &'a str,
     pub byteSize: i64,
     pub contentHash: &'a str,
-    /// Catatan asal untuk sumber bertipe `note` (NTE-04).
     pub originNoteId: Option<&'a str>,
 }
 
+/// Hasil penyimpanan sumber: tersimpan atau duplikat dengan judul yang sudah ada.
 #[derive(Debug, PartialEq)]
 pub enum insertOutcome {
     inserted,
-    /// Hash yang sama sudah ada di notebook (SRC-05); berisi judul sumber yang sudah ada.
     duplicate(String),
 }
 
+/// Chunk hasil ekstraksi dari sidecar.
 #[derive(Debug, Clone, Deserialize)]
 pub struct extractedChunk {
     pub text: String,
@@ -88,6 +90,7 @@ pub struct extractedChunk {
     pub tokenCount: i64,
 }
 
+/// Chunk tersimpan untuk embedding.
 #[derive(Debug, Clone, PartialEq)]
 pub struct storedChunk {
     pub id: i64,
@@ -96,16 +99,18 @@ pub struct storedChunk {
     pub tokenCount: i64,
 }
 
+/// Kolom ringkasan sumber beserta jumlah chunk dan progres job.
 const summaryColumns: &str = "s.id, s.notebookId, s.kind, s.title, s.originalFileName, s.byteSize,
      s.pageCount, s.status, s.errorKind, s.errorMessage, s.isSelected,
      (SELECT count(*) FROM chunks c WHERE c.sourceId = s.id),
      j.progress, j.progressLabel, s.createdAt, s.updatedAt";
 
-// Job aktif terakhir per sumber, untuk progres di panel Sources.
+/// Join ke job aktif terakhir milik sumber.
 const activeJobJoin: &str = "LEFT JOIN jobs j ON j.id = (
      SELECT id FROM jobs WHERE sourceId = s.id AND status IN ('queued', 'running')
      ORDER BY createdAt DESC LIMIT 1)";
 
+/// Membaca satu baris ringkasan sumber.
 fn summaryFromRow(row: &Row) -> rusqlite::Result<sourceSummary> {
     Ok(sourceSummary {
         id: row.get(0)?,
@@ -127,6 +132,7 @@ fn summaryFromRow(row: &Row) -> rusqlite::Result<sourceSummary> {
     })
 }
 
+/// Memangkas judul sumber dan memvalidasi panjangnya.
 pub fn validTitle(title: &str) -> Result<String, dbError> {
     let trimmed = title.trim();
     if trimmed.is_empty() || trimmed.chars().count() > maxTitleLength {
@@ -135,16 +141,18 @@ pub fn validTitle(title: &str) -> Result<String, dbError> {
     Ok(trimmed.to_string())
 }
 
+/// Menghitung sumber notebook.
 pub fn countSources(conn: &Connection, notebookId: &str) -> Result<i64, dbError> {
     Ok(conn.query_row("SELECT count(*) FROM sources WHERE notebookId = ?1", params![notebookId], |row| row.get(0))?)
 }
 
-/// Mengubah "Edited ..." di Home ketika sumber notebook berubah (Schema.md 3.2).
+/// Memperbarui waktu ubah notebook.
 pub fn touchNotebook(conn: &Connection, notebookId: &str, now: i64) -> Result<(), dbError> {
     conn.execute("UPDATE notebooks SET updatedAt = ?2 WHERE id = ?1", params![notebookId, now])?;
     Ok(())
 }
 
+/// Menyimpan sumber, atau melaporkan duplikat jika isi yang sama sudah ada di notebook.
 pub fn insertSource(conn: &Connection, source: &newSource, now: i64) -> Result<insertOutcome, dbError> {
     let existing: Option<String> = conn
         .query_row(
@@ -177,6 +185,7 @@ pub fn insertSource(conn: &Connection, source: &newSource, now: i64) -> Result<i
     Ok(insertOutcome::inserted)
 }
 
+/// Mengambil ringkasan satu sumber.
 pub fn getSource(conn: &Connection, sourceId: &str) -> Result<Option<sourceSummary>, dbError> {
     Ok(conn
         .query_row(
@@ -187,6 +196,7 @@ pub fn getSource(conn: &Connection, sourceId: &str) -> Result<Option<sourceSumma
         .optional()?)
 }
 
+/// Mengambil ringkasan semua sumber notebook.
 pub fn listSources(conn: &Connection, notebookId: &str) -> Result<Vec<sourceSummary>, dbError> {
     let mut statement = conn.prepare(&format!(
         "SELECT {summaryColumns} FROM sources s {activeJobJoin} WHERE s.notebookId = ?1 ORDER BY s.createdAt, s.id"
@@ -195,6 +205,7 @@ pub fn listSources(conn: &Connection, notebookId: &str) -> Result<Vec<sourceSumm
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Mengambil detail sumber beserta guide dan teksnya.
 pub fn getSourceDetail(conn: &Connection, sourceId: &str) -> Result<Option<sourceDetail>, dbError> {
     let Some(summary) = getSource(conn, sourceId)? else { return Ok(None) };
     let (guideSummary, topics): (Option<String>, Option<String>) = conn.query_row(
@@ -220,6 +231,7 @@ pub fn getSourceDetail(conn: &Connection, sourceId: &str) -> Result<Option<sourc
     }))
 }
 
+/// Mengganti judul sumber.
 pub fn renameSource(conn: &Connection, sourceId: &str, title: &str, now: i64) -> Result<bool, dbError> {
     let changed = conn.execute(
         "UPDATE sources SET title = ?2, updatedAt = ?3 WHERE id = ?1",
@@ -228,7 +240,7 @@ pub fn renameSource(conn: &Connection, sourceId: &str, title: &str, now: i64) ->
     Ok(changed > 0)
 }
 
-/// Memilih atau membatalkan pilihan sumber (SRC-12). `sourceIds` None berarti semua sumber notebook.
+/// Memilih atau membatalkan pilihan sumber; tanpa id berarti semua sumber notebook.
 pub fn setSourcesSelected(
     conn: &Connection,
     notebookId: &str,
@@ -251,6 +263,7 @@ pub fn setSourcesSelected(
     }
 }
 
+/// Mengubah status sumber dan error-nya.
 pub fn setStatus(
     conn: &Connection,
     sourceId: &str,
@@ -265,9 +278,7 @@ pub fn setStatus(
     Ok(())
 }
 
-/// Menyimpan hasil ekstraksi. Hasil lama (misalnya dari percobaan sebelumnya) dihapus dulu,
-/// termasuk vektornya. Pemanggil membungkusnya dalam satu transaksi bersama posisi langkah
-/// job (NFR-REL-02).
+/// Mengganti teks, chunk, dan vektor lama dengan hasil ekstraksi baru.
 pub fn saveExtraction(
     tx: &Connection,
     sourceId: &str,
@@ -318,7 +329,7 @@ pub fn saveExtraction(
     Ok(())
 }
 
-/// Chunk mulai dari ordinal tertentu, dipakai untuk embedding per batch.
+/// Mengambil chunk mulai dari ordinal tertentu untuk embedding per batch.
 pub fn chunksFrom(conn: &Connection, sourceId: &str, fromOrdinal: i64, limit: i64) -> Result<Vec<storedChunk>, dbError> {
     let mut statement = conn.prepare(
         "SELECT id, ordinal, text, tokenCount FROM chunks WHERE sourceId = ?1 AND ordinal >= ?2
@@ -330,11 +341,12 @@ pub fn chunksFrom(conn: &Connection, sourceId: &str, fromOrdinal: i64, limit: i6
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Menghitung chunk sumber.
 pub fn chunkCount(conn: &Connection, sourceId: &str) -> Result<i64, dbError> {
     Ok(conn.query_row("SELECT count(*) FROM chunks WHERE sourceId = ?1", params![sourceId], |row| row.get(0))?)
 }
 
-/// Model embedding yang dipakai vektor sumber ini. NULL selama re-index (Schema.md 3.3).
+/// Menyimpan model embedding vektor sumber, atau NULL selama re-index.
 pub fn setEmbeddingModel(conn: &Connection, sourceId: &str, embeddingModel: Option<&str>, now: i64) -> Result<(), dbError> {
     conn.execute(
         "UPDATE sources SET embeddingModel = ?2, updatedAt = ?3 WHERE id = ?1",
@@ -343,7 +355,7 @@ pub fn setEmbeddingModel(conn: &Connection, sourceId: &str, embeddingModel: Opti
     Ok(())
 }
 
-/// Embedding selesai: sumber sudah bisa dipakai chat (SRC-07), lalu lanjut ke source guide.
+/// Menandai embedding selesai dan mengubah status sumber.
 pub fn markEmbedded(conn: &Connection, sourceId: &str, embeddingModel: &str, nextStatus: &str, now: i64) -> Result<(), dbError> {
     conn.execute(
         "UPDATE sources SET embeddingModel = ?2, status = ?3, updatedAt = ?4 WHERE id = ?1",
@@ -352,6 +364,7 @@ pub fn markEmbedded(conn: &Connection, sourceId: &str, embeddingModel: &str, nex
     Ok(())
 }
 
+/// Menyimpan source guide dan menandai sumber siap.
 pub fn saveGuide(conn: &Connection, sourceId: &str, summary: &str, topics: &[String], now: i64) -> Result<(), dbError> {
     conn.execute(
         "UPDATE sources SET guideSummary = ?2, guideTopics = ?3, status = 'ready', errorKind = NULL,
@@ -361,7 +374,7 @@ pub fn saveGuide(conn: &Connection, sourceId: &str, summary: &str, topics: &[Str
     Ok(())
 }
 
-/// Lokasi file dan jenis sumber, dipakai langkah extract.
+/// Mengambil notebook, nama file tersimpan, dan jenis sumber.
 pub fn storedFileOf(conn: &Connection, sourceId: &str) -> Result<Option<(String, String, String)>, dbError> {
     Ok(conn
         .query_row(
@@ -372,6 +385,7 @@ pub fn storedFileOf(conn: &Connection, sourceId: &str) -> Result<Option<(String,
         .optional()?)
 }
 
+/// Mengambil bahasa output notebook, atau en jika tidak ada.
 pub fn outputLanguageOf(conn: &Connection, notebookId: &str) -> Result<String, dbError> {
     Ok(conn
         .query_row("SELECT outputLanguage FROM notebooks WHERE id = ?1", params![notebookId], |row| row.get(0))
@@ -384,6 +398,7 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate, vectorTable::ensureVectorTable};
 
+    /// Membuat database dengan satu notebook.
     fn migratedConnection(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 1000).unwrap();
@@ -392,6 +407,7 @@ mod tests {
         conn
     }
 
+    /// Membuat data sumber baru untuk tes.
     fn source<'a>(id: &'a str, hash: &'a str) -> newSource<'a> {
         newSource {
             id,
@@ -405,6 +421,7 @@ mod tests {
         }
     }
 
+    /// Membuat chunk hasil ekstraksi untuk tes.
     fn chunk(text: &str, start: i64) -> extractedChunk {
         extractedChunk {
             text: text.into(),
@@ -417,6 +434,7 @@ mod tests {
         }
     }
 
+    /// Ekstensi dipetakan ke jenis sumber.
     #[test]
     fn mapsExtensionsToKinds() {
         assert_eq!(kindForExtension("PDF"), Some("pdf"));
@@ -426,6 +444,7 @@ mod tests {
         assert!(supportedExtensions.iter().all(|extension| kindForExtension(extension).is_some()));
     }
 
+    /// Duplikat ditolak dan waktu ubah notebook diperbarui.
     #[test]
     fn insertRejectsDuplicatesAndTouchesNotebook() {
         let dir = tempfile::tempdir().unwrap();
@@ -442,6 +461,7 @@ mod tests {
         assert_eq!((listed[0].status.as_str(), listed[0].isSelected, listed[0].chunkCount), ("pending", true, 0));
     }
 
+    /// Ekstraksi mengganti hasil sebelumnya dan mengisi indeks FTS.
     #[test]
     fn extractionReplacesPreviousResultsAndFeedsFts() {
         let dir = tempfile::tempdir().unwrap();
@@ -475,6 +495,7 @@ mod tests {
         assert_eq!((batch.len(), batch[0].ordinal, batch[0].text.as_str()), (1, 1, "gamma"));
     }
 
+    /// Transisi status dan penyimpanan guide.
     #[test]
     fn guideAndStatusTransitions() {
         let dir = tempfile::tempdir().unwrap();
@@ -490,6 +511,7 @@ mod tests {
         assert_eq!(failed.errorKind.as_deref(), Some("runtimeUnavailable"));
     }
 
+    /// Ganti judul dan pilihan sumber.
     #[test]
     fn renameAndSelection() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,24 +1,21 @@
-"""Source guide (SRC-11): ringkasan 3 sampai 5 kalimat dan 3 sampai 7 topik.
-
-Dokumen panjang diringkas per kelompok chunk (`guidePart`), lalu ringkasan bagian digabung
-(`guideCombine`). Rust menjalankan setiap panggilan sebagai satu langkah job, sehingga job bisa
-dilanjutkan dari kelompok terakhir yang selesai (JOB-04).
-"""
-
+# Source guide: ringkasan dan topik per sumber, per bagian lalu digabung.
 from pydantic import BaseModel, Field, ValidationError
 
 from arunikaSidecar.runtimeAdapter import runtimeAdapter, runtimeError
 
-# Satu percobaan awal ditambah 2 percobaan ulang untuk output terstruktur (sama seperti STD-10).
+# Jumlah percobaan untuk output terstruktur.
 maxStructuredAttempts = 3
+# Nama bahasa untuk instruksi model.
 languageNames = {"en": "English", "id": "Indonesian"}
 
 
+# Skema validasi ringkasan dan topik.
 class guideResult(BaseModel):
     summary: str = Field(min_length=1)
     topics: list[str] = Field(min_length=1, max_length=7)
 
 
+# Skema JSON untuk ringkasan satu bagian.
 partSchema = {
     "type": "object",
     "properties": {
@@ -28,6 +25,7 @@ partSchema = {
     "required": ["summary", "topics"],
     "additionalProperties": False,
 }
+# Skema JSON untuk guide akhir dengan minimal tiga topik.
 finalSchema = {
     **partSchema,
     "properties": {
@@ -37,10 +35,12 @@ finalSchema = {
 }
 
 
+# Mengubah kode bahasa menjadi nama bahasa.
 def languageName(code: str) -> str:
     return languageNames.get(code.split("-")[0].lower(), code)
 
 
+# Instruksi guide akhir: ringkasan 3 sampai 5 kalimat dan 3 sampai 7 topik.
 def finalInstructions(outputLanguage: str) -> str:
     return (
         f"Write in {languageName(outputLanguage)}. The summary must be 3 to 5 sentences and "
@@ -49,6 +49,7 @@ def finalInstructions(outputLanguage: str) -> str:
     )
 
 
+# Menyusun pesan untuk meringkas satu bagian atau seluruh sumber.
 def partMessages(texts: list[str], outputLanguage: str, isWholeSource: bool) -> list[dict]:
     instructions = (
         finalInstructions(outputLanguage)
@@ -65,6 +66,7 @@ def partMessages(texts: list[str], outputLanguage: str, isWholeSource: bool) -> 
     ]
 
 
+# Menyusun pesan untuk menggabungkan ringkasan bagian.
 def combineMessages(parts: list[dict], outputLanguage: str) -> list[dict]:
     listing = "\n\n".join(
         f"Part {index}: {part['summary']}\nTopics: {', '.join(part['topics'])}"
@@ -80,6 +82,7 @@ def combineMessages(parts: list[dict], outputLanguage: str) -> list[dict]:
     ]
 
 
+# Meminta guide terstruktur dengan percobaan ulang jika output tidak valid.
 async def structuredGuide(
     adapter: runtimeAdapter, messages: list[dict], schema: dict, minTopics: int
 ) -> dict:
@@ -108,6 +111,7 @@ async def structuredGuide(
     )
 
 
+# Membuat guide untuk satu bagian atau seluruh sumber.
 async def guidePart(
     adapter: runtimeAdapter, texts: list[str], outputLanguage: str, isWholeSource: bool
 ) -> dict:
@@ -120,5 +124,6 @@ async def guidePart(
     )
 
 
+# Menggabungkan ringkasan bagian menjadi guide akhir.
 async def guideCombine(adapter: runtimeAdapter, parts: list[dict], outputLanguage: str) -> dict:
     return await structuredGuide(adapter, combineMessages(parts, outputLanguage), finalSchema, 3)

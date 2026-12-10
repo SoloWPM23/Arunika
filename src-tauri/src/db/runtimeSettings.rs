@@ -1,6 +1,4 @@
-//! Pengaturan runtime dan model di tabel settings (Schema.md 3.1): `runtime.lmStudio.baseUrl`,
-//! `model.chat`, `model.embedding`, `model.contextWindow`, `runtime.autoManage`, dan `onboarding.completedAt`.
-
+//! Pengaturan runtime dan model di tabel settings.
 use super::dbError;
 use super::settingsRepository::{getSetting, setSetting};
 use crate::runtimeUrl::normalizeRuntimeUrl;
@@ -8,10 +6,12 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// Pilihan context window di Settings (SET-04).
+/// Pilihan context window yang diizinkan.
 pub const contextWindowOptions: [u32; 4] = [4096, 8192, 16384, 32768];
+/// Context window bawaan.
 pub const defaultContextWindow: u32 = 8192;
 
+/// Pengaturan runtime: URL LM Studio, model chat, model embedding, dan context window.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct runtimeSettings {
     pub baseUrl: Option<String>,
@@ -21,12 +21,13 @@ pub struct runtimeSettings {
 }
 
 impl runtimeSettings {
-    /// Lengkap berarti sidecar bisa dikonfigurasi (`config.update`).
+    /// Memeriksa apakah pengaturan cukup untuk mengonfigurasi sidecar.
     pub fn isComplete(&self) -> bool {
         self.baseUrl.is_some() && self.chatModel.is_some() && self.embeddingModel.is_some()
     }
 }
 
+/// Membaca setting teks yang tidak kosong.
 fn readString(conn: &Connection, key: &str) -> Result<Option<String>, dbError> {
     Ok(match getSetting(conn, key)? {
         Some(Value::String(text)) if !text.is_empty() => Some(text),
@@ -34,6 +35,7 @@ fn readString(conn: &Connection, key: &str) -> Result<Option<String>, dbError> {
     })
 }
 
+/// Membaca pengaturan runtime; context window di luar pilihan diganti bawaan.
 pub fn getRuntimeSettings(conn: &Connection) -> Result<runtimeSettings, dbError> {
     let contextWindow = match getSetting(conn, "model.contextWindow")? {
         Some(Value::Number(number)) => number
@@ -51,8 +53,7 @@ pub fn getRuntimeSettings(conn: &Connection) -> Result<runtimeSettings, dbError>
     })
 }
 
-/// Menyimpan pengaturan setelah divalidasi. URL dinormalisasi agar yang tersimpan selalu lolos SET-02.
-/// Pemanggil membungkusnya dalam satu transaksi, bersama penjadwalan re-index jika ada.
+/// Memvalidasi lalu menyimpan pengaturan runtime dengan URL yang dinormalisasi.
 pub fn saveRuntimeSettings(conn: &Connection, settings: &runtimeSettings, now: i64) -> Result<runtimeSettings, dbError> {
     let baseUrl = settings
         .baseUrl
@@ -78,19 +79,22 @@ pub fn saveRuntimeSettings(conn: &Connection, settings: &runtimeSettings, now: i
     Ok(saved)
 }
 
+/// Membaca waktu onboarding selesai.
 pub fn onboardingCompletedAt(conn: &Connection) -> Result<Option<i64>, dbError> {
     Ok(getSetting(conn, "onboarding.completedAt")?.and_then(|value| value.as_i64()))
 }
 
+/// Menyimpan waktu onboarding selesai.
 pub fn markOnboardingCompleted(conn: &Connection, now: i64) -> Result<(), dbError> {
     setSetting(conn, "onboarding.completedAt", &json!(now), now)
 }
 
-/// Perilaku otomatis LM Studio di Settings > General (Milestone 6A). Aktif jika belum pernah diubah.
+/// Membaca switch kendali otomatis LM Studio, aktif jika belum pernah diubah.
 pub fn getAutoManageRuntime(conn: &Connection) -> Result<bool, dbError> {
     Ok(!matches!(getSetting(conn, "runtime.autoManage")?, Some(Value::Bool(false))))
 }
 
+/// Menyimpan switch kendali otomatis LM Studio.
 pub fn setAutoManageRuntime(conn: &Connection, enabled: bool, now: i64) -> Result<(), dbError> {
     setSetting(conn, "runtime.autoManage", &json!(enabled), now)
 }
@@ -100,12 +104,14 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate};
 
+    /// Membuat database yang sudah dimigrasi.
     fn migratedConnection(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 1000).unwrap();
         conn
     }
 
+    /// Pengaturan runtime contoh.
     fn sample() -> runtimeSettings {
         runtimeSettings {
             baseUrl: Some("127.0.0.1:505/v1".into()),
@@ -115,6 +121,7 @@ mod tests {
         }
     }
 
+    /// Nilai bawaan dipakai jika belum ada yang tersimpan.
     #[test]
     fn defaultsWhenNothingIsSaved() {
         let dir = tempfile::tempdir().unwrap();
@@ -125,6 +132,7 @@ mod tests {
         assert_eq!(onboardingCompletedAt(&conn).unwrap(), None);
     }
 
+    /// URL tersimpan dalam bentuk ternormalisasi dan bisa dibaca lagi.
     #[test]
     fn savesNormalizedUrlAndReadsItBack() {
         let dir = tempfile::tempdir().unwrap();
@@ -137,6 +145,7 @@ mod tests {
         assert_eq!(getSetting(&conn, "runtime.active").unwrap(), Some(json!("lmStudio")));
     }
 
+    /// URL publik dan context window yang tidak dikenal ditolak.
     #[test]
     fn rejectsPublicUrlsAndUnknownContextWindows() {
         let dir = tempfile::tempdir().unwrap();
@@ -148,6 +157,7 @@ mod tests {
         assert_eq!(getRuntimeSettings(&conn).unwrap().baseUrl, None);
     }
 
+    /// Context window tersimpan di luar pilihan diabaikan.
     #[test]
     fn ignoresStoredContextWindowOutsideTheOptions() {
         let dir = tempfile::tempdir().unwrap();
@@ -156,6 +166,7 @@ mod tests {
         assert_eq!(getRuntimeSettings(&conn).unwrap().contextWindow, 8192);
     }
 
+    /// Waktu onboarding selesai tercatat.
     #[test]
     fn recordsOnboardingCompletion() {
         let dir = tempfile::tempdir().unwrap();
@@ -164,6 +175,7 @@ mod tests {
         assert_eq!(onboardingCompletedAt(&conn).unwrap(), Some(1_763_424_000_000));
     }
 
+    /// Kendali otomatis aktif sampai dimatikan.
     #[test]
     fn autoManageIsOnUntilTurnedOff() {
         let dir = tempfile::tempdir().unwrap();

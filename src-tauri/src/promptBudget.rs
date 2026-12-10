@@ -1,30 +1,27 @@
-//! Anggaran prompt chat (CHT-12, NFR-PERF-07): prompt paling banyak 85% context window, sisanya
-//! untuk output. Passage didahulukan menurut peringkat, lalu riwayat dari giliran paling baru.
-
+//! Anggaran token prompt chat agar passage dan riwayat muat di context window.
 /// Bagian context window yang boleh dipakai prompt.
 pub const promptShare: f64 = 0.85;
-/// Perkiraan token system prompt, format passage, dan label pertanyaan di sidecar.
+/// Perkiraan token tetap untuk system prompt dan format pesan.
 pub const fixedOverheadTokens: usize = 400;
 
-/// Tokenizer chat model tidak tersedia di Rust, jadi token diperkirakan 1 per 3 karakter. Teks
-/// Inggris dan Indonesia rata-rata sekitar 4 karakter per token, sehingga perkiraan ini aman.
+/// Memperkirakan token sebagai satu token per tiga karakter.
 pub fn estimateTokens(text: &str) -> usize {
     text.chars().count().div_ceil(3)
 }
 
+/// Batas token prompt untuk context window tertentu.
 pub fn promptLimit(contextWindow: u32) -> usize {
     (f64::from(contextWindow) * promptShare) as usize
 }
 
+/// Jumlah passage dan pesan riwayat yang muat di prompt.
 #[derive(Debug, Clone, PartialEq)]
 pub struct promptFit {
-    /// Jumlah passage teratas yang dipakai.
     pub passages: usize,
-    /// Jumlah pesan riwayat paling baru yang dipakai.
     pub historyMessages: usize,
 }
 
-/// `history` diurutkan dari pesan paling lama ke paling baru.
+/// Mengisi prompt dengan passage lebih dulu, lalu riwayat dari yang terbaru.
 pub fn fitPrompt(contextWindow: u32, question: &str, passages: &[&str], history: &[&str]) -> promptFit {
     let limit = promptLimit(contextWindow);
     let mut used = fixedOverheadTokens + estimateTokens(question);
@@ -52,6 +49,7 @@ pub fn fitPrompt(contextWindow: u32, question: &str, passages: &[&str], history:
 mod tests {
     use super::*;
 
+    /// Menghitung token prompt dari hasil fitPrompt.
     fn promptTokens(question: &str, passages: &[&str], history: &[&str], fit: &promptFit) -> usize {
         fixedOverheadTokens
             + estimateTokens(question)
@@ -59,6 +57,7 @@ mod tests {
             + history[history.len() - fit.historyMessages..].iter().map(|m| estimateTokens(m) + 4).sum::<usize>()
     }
 
+    /// Prompt tidak pernah melebihi 85% context window.
     #[test]
     fn promptNeverExceedsEightyFivePercentOfTheContext() {
         let passage = "word ".repeat(300);
@@ -75,6 +74,7 @@ mod tests {
         assert_eq!((large.passages, large.historyMessages), (8, 20));
     }
 
+    /// Passage didahulukan dari riwayat dan riwayat terbaru dipertahankan.
     #[test]
     fn passagesComeBeforeHistoryAndNewestHistoryIsKept() {
         let passage = "p".repeat(3000);

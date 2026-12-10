@@ -1,11 +1,12 @@
-//! Notebook untuk Home (NBK-01 sampai NBK-03).
-
+//! Penyimpanan notebook untuk Home: daftar, cari, urut, buat, ubah, dan sematkan.
 use super::dbError;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
+/// Panjang maksimum judul notebook.
 pub const maxTitleLength: usize = 200;
 
+/// Ringkasan notebook untuk Home.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct notebookSummary {
     pub id: String,
@@ -17,6 +18,7 @@ pub struct notebookSummary {
     pub lastOpenedAt: Option<i64>,
 }
 
+/// Urutan daftar notebook.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum notebookSort {
     recent,
@@ -24,10 +26,12 @@ pub enum notebookSort {
     pinned,
 }
 
+/// Kolom ringkasan notebook beserta jumlah sumbernya.
 const summaryColumns: &str = "n.id, n.title, n.isPinned, \
      (SELECT count(*) FROM sources s WHERE s.notebookId = n.id), \
      n.createdAt, n.updatedAt, n.lastOpenedAt";
 
+/// Membaca satu baris ringkasan notebook.
 fn readSummary(row: &Row<'_>) -> rusqlite::Result<notebookSummary> {
     Ok(notebookSummary {
         id: row.get(0)?,
@@ -40,6 +44,7 @@ fn readSummary(row: &Row<'_>) -> rusqlite::Result<notebookSummary> {
     })
 }
 
+/// Memangkas judul dan memvalidasi panjangnya.
 pub fn validTitle(title: &str) -> Result<String, dbError> {
     let trimmed = title.trim();
     let length = trimmed.chars().count();
@@ -51,10 +56,12 @@ pub fn validTitle(title: &str) -> Result<String, dbError> {
     Ok(trimmed.to_string())
 }
 
+/// Meng-escape karakter wildcard LIKE.
 fn escapeLike(text: &str) -> String {
     text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
+/// Membuat notebook baru.
 pub fn createNotebook(
     conn: &Connection,
     id: &str,
@@ -69,6 +76,7 @@ pub fn createNotebook(
     getNotebook(conn, id)?.ok_or_else(|| dbError::invalid("notebook was not created".into()))
 }
 
+/// Mengambil ringkasan satu notebook.
 pub fn getNotebook(conn: &Connection, id: &str) -> Result<Option<notebookSummary>, dbError> {
     Ok(conn
         .query_row(
@@ -79,9 +87,7 @@ pub fn getNotebook(conn: &Connection, id: &str) -> Result<Option<notebookSummary
         .optional()?)
 }
 
-/// Recent: notebook tersemat lebih dulu, lalu waktu dibuka terakhir (Schema.md bagian 5).
-/// Title: urut judul tanpa membedakan huruf besar dan kecil.
-/// Pinned: hanya notebook tersemat, urut waktu dibuka terakhir.
+/// Mengambil notebook sesuai pencarian judul dan urutan.
 pub fn listNotebooks(
     conn: &Connection,
     search: &str,
@@ -104,6 +110,7 @@ pub fn listNotebooks(
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+/// Mengganti judul notebook.
 pub fn renameNotebook(conn: &Connection, id: &str, title: &str, now: i64) -> Result<bool, dbError> {
     let title = validTitle(title)?;
     let changed = conn.execute(
@@ -113,7 +120,7 @@ pub fn renameNotebook(conn: &Connection, id: &str, title: &str, now: i64) -> Res
     Ok(changed > 0)
 }
 
-/// Menyematkan tidak mengubah updatedAt, karena isi notebook tidak berubah.
+/// Menyematkan atau melepas sematan tanpa mengubah waktu ubah.
 pub fn setNotebookPinned(conn: &Connection, id: &str, pinned: bool) -> Result<bool, dbError> {
     let changed = conn.execute(
         "UPDATE notebooks SET isPinned = ?2 WHERE id = ?1",
@@ -122,12 +129,14 @@ pub fn setNotebookPinned(conn: &Connection, id: &str, pinned: bool) -> Result<bo
     Ok(changed > 0)
 }
 
+/// Mencatat waktu buka notebook.
 pub fn markNotebookOpened(conn: &Connection, id: &str, now: i64) -> Result<bool, dbError> {
     let changed =
         conn.execute("UPDATE notebooks SET lastOpenedAt = ?2 WHERE id = ?1", params![id, now])?;
     Ok(changed > 0)
 }
 
+/// Menghitung semua sumber.
 pub fn totalSourceCount(conn: &Connection) -> Result<i64, dbError> {
     Ok(conn.query_row("SELECT count(*) FROM sources", [], |row| row.get(0))?)
 }
@@ -137,16 +146,19 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate};
 
+    /// Membuat database yang sudah dimigrasi.
     fn migrated(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
         conn
     }
 
+    /// Mengambil id dari daftar notebook.
     fn ids(list: &[notebookSummary]) -> Vec<&str> {
         list.iter().map(|n| n.id.as_str()).collect()
     }
 
+    /// Judul dipangkas dan judul tidak valid ditolak.
     #[test]
     fn createTrimsTitleAndRejectsInvalidTitles() {
         let dir = tempfile::tempdir().unwrap();
@@ -162,6 +174,7 @@ mod tests {
         assert!(createNotebook(&conn, "n4", &"é".repeat(maxTitleLength), 10).is_ok());
     }
 
+    /// Daftar diurutkan dan difilter.
     #[test]
     fn sortsAndFilters() {
         let dir = tempfile::tempdir().unwrap();
@@ -178,6 +191,7 @@ mod tests {
         assert_eq!(ids(&listNotebooks(&conn, " ALP ", notebookSort::recent).unwrap()), ["b"]);
     }
 
+    /// Pencarian memperlakukan wildcard sebagai teks biasa.
     #[test]
     fn searchTreatsWildcardsLiterally() {
         let dir = tempfile::tempdir().unwrap();
@@ -191,6 +205,7 @@ mod tests {
         assert_eq!(ids(&listNotebooks(&conn, "\\", notebookSort::title).unwrap()), Vec::<&str>::new());
     }
 
+    /// Ubah judul, sematkan, dan buka mengubah kolom yang tepat.
     #[test]
     fn renamePinAndOpenUpdateTheRightColumns() {
         let dir = tempfile::tempdir().unwrap();
@@ -208,6 +223,7 @@ mod tests {
         assert!(matches!(renameNotebook(&conn, "a", "", 5), Err(dbError::invalid(_))));
     }
 
+    /// Jumlah sumber dihitung.
     #[test]
     fn countsSources() {
         let dir = tempfile::tempdir().unwrap();

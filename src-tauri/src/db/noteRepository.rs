@@ -1,21 +1,22 @@
-//! Catatan dan sitasinya (Schema.md 3.7, NTE-01 sampai NTE-04).
-
+//! Penyimpanan catatan manual dan saved response beserta sitasinya.
 use super::chatRepository::chatCitation;
 use super::dbError;
 use super::sourceRepository::touchNotebook;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
+/// Panjang maksimum judul catatan.
 pub const maxNoteTitleLength: usize = 200;
+/// Panjang maksimum isi catatan.
 pub const maxNoteLength: usize = 100_000;
-/// Judul saved response diambil dari pertanyaan, dipotong agar muat di kartu catatan.
+/// Panjang maksimum judul saved response yang diambil dari pertanyaan.
 const savedTitleLength: usize = 80;
 
+/// Catatan beserta sitasinya.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct note {
     pub id: String,
     pub notebookId: String,
-    /// `manual` atau `savedResponse`.
     pub kind: String,
     pub title: String,
     pub contentMarkdown: String,
@@ -25,6 +26,7 @@ pub struct note {
     pub citations: Vec<chatCitation>,
 }
 
+/// Memangkas judul catatan dan memvalidasi panjangnya.
 fn validTitle(title: &str) -> Result<String, dbError> {
     let trimmed = title.trim();
     if trimmed.is_empty() || trimmed.chars().count() > maxNoteTitleLength {
@@ -33,6 +35,7 @@ fn validTitle(title: &str) -> Result<String, dbError> {
     Ok(trimmed.to_string())
 }
 
+/// Memvalidasi panjang isi catatan.
 fn validContent(content: &str) -> Result<(), dbError> {
     if content.chars().count() > maxNoteLength {
         return Err(dbError::invalid(format!("note must be at most {maxNoteLength} characters")));
@@ -40,6 +43,7 @@ fn validContent(content: &str) -> Result<(), dbError> {
     Ok(())
 }
 
+/// Mengambil sitasi catatan beserta posisi chunk-nya.
 fn citationsOf(conn: &Connection, noteId: &str) -> Result<Vec<chatCitation>, dbError> {
     let mut statement = conn.prepare(
         "SELECT n.number, n.chunkId, c.sourceId, n.sourceTitle, n.excerpt, c.charStart, c.charEnd
@@ -62,8 +66,10 @@ fn citationsOf(conn: &Connection, noteId: &str) -> Result<Vec<chatCitation>, dbE
     Ok(citations)
 }
 
+/// Kolom catatan yang dibaca readNote.
 const noteColumns: &str = "id, notebookId, kind, title, contentMarkdown, originMessageId, createdAt, updatedAt";
 
+/// Membaca satu baris catatan beserta sitasinya.
 fn readNote(conn: &Connection, row: &rusqlite::Row) -> Result<note, dbError> {
     let id: String = row.get(0)?;
     Ok(note {
@@ -79,7 +85,7 @@ fn readNote(conn: &Connection, row: &rusqlite::Row) -> Result<note, dbError> {
     })
 }
 
-/// Daftar Notes, catatan yang terakhir diubah di atas (NTE-03).
+/// Mengambil catatan notebook, yang terakhir diubah di atas.
 pub fn listNotes(conn: &Connection, notebookId: &str) -> Result<Vec<note>, dbError> {
     let mut statement = conn.prepare(&format!(
         "SELECT {noteColumns} FROM notes WHERE notebookId = ?1 ORDER BY updatedAt DESC, rowid DESC"
@@ -92,13 +98,14 @@ pub fn listNotes(conn: &Connection, notebookId: &str) -> Result<Vec<note>, dbErr
     Ok(notes)
 }
 
+/// Mengambil satu catatan.
 pub fn getNote(conn: &Connection, id: &str) -> Result<Option<note>, dbError> {
     let mut statement = conn.prepare(&format!("SELECT {noteColumns} FROM notes WHERE id = ?1"))?;
     let mut rows = statement.query(params![id])?;
     rows.next()?.map(|row| readNote(conn, row)).transpose()
 }
 
-/// Catatan manual baru (NTE-01).
+/// Membuat catatan manual.
 pub fn createNote(conn: &Connection, id: &str, notebookId: &str, title: &str, content: &str, now: i64) -> Result<note, dbError> {
     let title = validTitle(title)?;
     validContent(content)?;
@@ -111,7 +118,7 @@ pub fn createNote(conn: &Connection, id: &str, notebookId: &str, title: &str, co
     getNote(conn, id)?.ok_or_else(|| dbError::invalid("note was not saved".into()))
 }
 
-/// Mengubah catatan manual. Saved response hanya bisa dibaca, sehingga sitasinya tetap cocok.
+/// Mengubah catatan manual; saved response ditolak.
 pub fn updateNote(conn: &Connection, id: &str, title: &str, content: &str, now: i64) -> Result<note, dbError> {
     let title = validTitle(title)?;
     validContent(content)?;
@@ -127,7 +134,7 @@ pub fn updateNote(conn: &Connection, id: &str, title: &str, content: &str, now: 
     getNote(conn, id)?.ok_or_else(|| dbError::invalid("note not found".into()))
 }
 
-/// Menghapus catatan; sitasinya ikut terhapus lewat cascade. Mengembalikan id notebook-nya.
+/// Menghapus catatan dan mengembalikan id notebook-nya.
 pub fn deleteNote(conn: &Connection, id: &str, now: i64) -> Result<Option<String>, dbError> {
     let notebookId: Option<String> =
         conn.query_row("SELECT notebookId FROM notes WHERE id = ?1", params![id], |row| row.get(0)).optional()?;
@@ -138,6 +145,7 @@ pub fn deleteNote(conn: &Connection, id: &str, now: i64) -> Result<Option<String
     Ok(notebookId)
 }
 
+/// Membuat judul dari pertanyaan, dipotong dengan "..." jika terlalu panjang.
 fn savedTitle(question: &str) -> String {
     let flat = question.split_whitespace().collect::<Vec<_>>().join(" ");
     if flat.chars().count() <= savedTitleLength {
@@ -147,8 +155,7 @@ fn savedTitle(question: &str) -> String {
     format!("{}...", cut.trim_end())
 }
 
-/// Save to note (NTE-02): jawaban `complete` disalin beserta sitasinya, dengan judul dari pertanyaannya.
-/// Satu jawaban hanya disimpan sekali; selama catatannya ada, permintaan kedua ditolak.
+/// Menyalin jawaban complete beserta sitasinya menjadi catatan, sekali per jawaban.
 pub fn saveResponse(conn: &Connection, id: &str, messageId: &str, now: i64) -> Result<note, dbError> {
     let (notebookId, content, status, role): (String, String, String, String) = conn
         .query_row(
@@ -197,6 +204,7 @@ mod tests {
     use crate::db::chatRepository::{deleteMessage, insertMessage, newCitation, saveCitations};
     use crate::db::{connection::openDatabase, migrations::migrate};
 
+    /// Membuat database dengan notebook, sumber, dan chunk contoh.
     fn seeded(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
@@ -211,6 +219,7 @@ mod tests {
         conn
     }
 
+    /// Catatan manual bisa dibuat, diubah, dan dihapus.
     #[test]
     fn writtenNotesCanBeCreatedEditedAndDeleted() {
         let dir = tempfile::tempdir().unwrap();
@@ -229,6 +238,7 @@ mod tests {
         assert_eq!(updatedAt, 50);
     }
 
+    /// Saved response menyalin sitasi dan tetap ada setelah chat dihapus.
     #[test]
     fn savedResponseCopiesCitationsAndOutlivesTheChat() {
         let dir = tempfile::tempdir().unwrap();
@@ -246,7 +256,6 @@ mod tests {
         assert!(saveResponse(&conn, "note2", "a1", 6).is_err(), "one note per answer");
         assert!(saveResponse(&conn, "note3", "u1", 6).is_err(), "questions cannot be saved");
         assert!(updateNote(&conn, "note1", "Edited", "text", 7).is_err(), "saved responses are read-only");
-        // Riwayat chat dihapus, catatan dan sitasinya tetap ada (Schema.md 3.7).
         deleteMessage(&conn, "a1").unwrap();
         let kept = getNote(&conn, "note1").unwrap().unwrap();
         assert_eq!((kept.originMessageId, kept.citations.len()), (None, 1));

@@ -1,6 +1,4 @@
-//! Command chat (CHT-01 sampai CHT-14). Satu notebook hanya punya satu jawaban yang sedang ditulis,
-//! sehingga pembatalan cukup memakai id notebook.
-
+//! Command Tauri untuk chat: bertanya, regenerate, stop, feedback, riwayat, dan konfigurasi.
 use crate::chat::{self, answerRequest, cancelSlot, chatBackend, chatEvent};
 use crate::clock::nowMillis;
 use crate::db::chatRepository::{self as chatStore, chatConfig, chatMessage, maxQuestionLength};
@@ -14,25 +12,27 @@ use std::sync::Arc;
 use tauri::ipc::Channel;
 use tokio::sync::mpsc;
 
+/// Mengubah error menjadi teks.
 fn toText(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Pemanggilan sidecar sungguhan lewat supervisor.
+/// Backend chat yang memanggil sidecar lewat supervisor.
 struct supervisorBackend<'a> {
     supervisor: &'a sidecarSupervisor,
 }
 
 impl chatBackend for supervisorBackend<'_> {
+    /// Meminta embedding pertanyaan ke sidecar.
     async fn embedQuery(&self, text: &str) -> Result<Vec<f32>, sidecarError> {
         let result = self.supervisor.request("embed.query", json!({"text": text})).await?;
         serde_json::from_value(result["vector"].clone()).map_err(|error| sidecarError::protocol(error.to_string()))
     }
 
+    /// Menjalankan chat.answer dan mencatat request agar bisa dibatalkan.
     async fn answer(&self, params: Value, tokens: mpsc::UnboundedSender<Value>, slot: &cancelSlot) -> Result<Value, sidecarError> {
         self.supervisor
             .requestStreaming("chat.answer", params, tokens, |client, id| {
-                // Jika Stop ditekan sebelum request terkirim, pembatalan dikirim begitu id diketahui.
                 if slot.cancelled.load(Ordering::SeqCst) {
                     let client = client.clone();
                     tauri::async_runtime::spawn(async move {
@@ -44,12 +44,13 @@ impl chatBackend for supervisorBackend<'_> {
             .await
     }
 
+    /// Meminta saran pertanyaan ke sidecar.
     async fn suggest(&self, params: Value) -> Result<Value, sidecarError> {
         self.supervisor.request("chat.suggest", params).await
     }
 }
 
-/// Mendaftarkan jawaban aktif notebook; gagal jika masih ada jawaban yang sedang ditulis.
+/// Mendaftarkan jawaban aktif notebook, gagal jika masih ada yang berjalan.
 fn beginAnswer(state: &appState, notebookId: &str) -> Result<Arc<cancelSlot>, String> {
     let mut active = lockOrRecover(&state.activeAnswers);
     if active.contains_key(notebookId) {
@@ -60,6 +61,7 @@ fn beginAnswer(state: &appState, notebookId: &str) -> Result<Arc<cancelSlot>, St
     Ok(slot)
 }
 
+/// Menjalankan satu jawaban dengan pengaturan runtime aktif lalu melepas pendaftarannya.
 async fn runAnswer(
     state: &appState,
     notebookId: String,
@@ -94,12 +96,13 @@ async fn runAnswer(
     result
 }
 
+/// Mengambil riwayat chat notebook.
 #[tauri::command]
 pub async fn listChat(state: tauri::State<'_, appState>, notebookId: String) -> Result<Vec<chatMessage>, String> {
     withConnection(&state, |conn, _| chatStore::listMessages(conn, &notebookId).map_err(toText))
 }
 
-/// Mengirim pertanyaan dan men-stream jawabannya lewat `onEvent` (Architecture.md 7.2).
+/// Memvalidasi pertanyaan lalu menjawabnya dengan event lewat channel.
 #[tauri::command]
 pub async fn askQuestion(
     state: tauri::State<'_, appState>,
@@ -114,7 +117,7 @@ pub async fn askQuestion(
     runAnswer(&state, notebookId, question, None, onEvent).await
 }
 
-/// Regenerate (CHT-10): jawaban terakhir dihapus, lalu pertanyaan yang sama dijawab ulang.
+/// Menghapus jawaban terakhir lalu menjawab ulang pertanyaan yang sama.
 #[tauri::command]
 pub async fn regenerateAnswer(
     state: tauri::State<'_, appState>,
@@ -130,7 +133,7 @@ pub async fn regenerateAnswer(
     runAnswer(&state, notebookId, question, Some(userId), onEvent).await
 }
 
-/// Stop (CHT-08): teks yang sudah diterima disimpan dengan status cancelled.
+/// Membatalkan jawaban yang sedang ditulis.
 #[tauri::command]
 pub async fn cancelAnswer(state: tauri::State<'_, appState>, notebookId: String) -> Result<(), String> {
     let slot = lockOrRecover(&state.activeAnswers).get(&notebookId).cloned();
@@ -140,12 +143,13 @@ pub async fn cancelAnswer(state: tauri::State<'_, appState>, notebookId: String)
     Ok(())
 }
 
+/// Menyimpan feedback untuk satu pesan.
 #[tauri::command]
 pub async fn setMessageFeedback(state: tauri::State<'_, appState>, messageId: String, feedback: i64) -> Result<(), String> {
     withConnection(&state, |conn, _| chatStore::setFeedback(conn, &messageId, feedback).map(|_| ()).map_err(toText))
 }
 
-/// Hapus riwayat chat (CHT-14). Konfirmasi ditanyakan UI sebelum command ini dipanggil.
+/// Menghapus riwayat chat jika tidak ada jawaban yang berjalan.
 #[tauri::command]
 pub async fn clearChat(state: tauri::State<'_, appState>, notebookId: String) -> Result<(), String> {
     if lockOrRecover(&state.activeAnswers).contains_key(&notebookId) {
@@ -154,6 +158,7 @@ pub async fn clearChat(state: tauri::State<'_, appState>, notebookId: String) ->
     withConnection(&state, |conn, _| chatStore::clearHistory(conn, &notebookId, nowMillis()).map_err(toText))
 }
 
+/// Mengambil konfigurasi chat notebook.
 #[tauri::command]
 pub async fn getChatConfig(state: tauri::State<'_, appState>, notebookId: String) -> Result<chatConfig, String> {
     withConnection(&state, |conn, _| {
@@ -161,6 +166,7 @@ pub async fn getChatConfig(state: tauri::State<'_, appState>, notebookId: String
     })
 }
 
+/// Menyimpan konfigurasi chat notebook.
 #[tauri::command]
 pub async fn saveChatConfig(
     state: tauri::State<'_, appState>,

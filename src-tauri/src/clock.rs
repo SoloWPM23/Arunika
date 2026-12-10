@@ -1,7 +1,7 @@
-//! Waktu dalam milidetik sejak Unix epoch (Schema.md bagian 1).
-
+//! Waktu sekarang dalam milidetik sejak Unix epoch.
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Mengembalikan waktu sekarang dalam milidetik.
 pub fn nowMillis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

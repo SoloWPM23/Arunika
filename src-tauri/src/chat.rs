@@ -1,6 +1,4 @@
-//! Alur chat (Architecture.md 7.2): retrieval, anggaran prompt, jawaban yang di-stream, sitasi, dan
-//! pertanyaan lanjutan. Pemanggilan sidecar lewat `chatBackend` agar alurnya bisa dites.
-
+//! Alur chat: retrieval, anggaran prompt, jawaban yang di-stream, sitasi, dan saran pertanyaan.
 use crate::aiGate::aiGate;
 use crate::db::chatRepository::{self as chatStore, chatConfig, chatMessage, newCitation};
 use crate::db::vectorTable::vectorTableDimension;
@@ -16,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tokio::sync::mpsc;
 
-/// Event yang dikirim ke UI lewat Channel selama satu jawaban.
+/// Event yang dikirim ke UI selama satu jawaban.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind")]
 pub enum chatEvent {
@@ -26,7 +24,7 @@ pub enum chatEvent {
     suggestions { messageId: String, questions: Vec<String> },
 }
 
-/// Pembatalan satu jawaban (CHT-08). Handle request sidecar diisi begitu `chat.answer` dikirim.
+/// Penanda pembatalan satu jawaban beserta request sidecar yang sedang berjalan.
 #[derive(Default)]
 pub struct cancelSlot {
     pub cancelled: AtomicBool,
@@ -34,6 +32,7 @@ pub struct cancelSlot {
 }
 
 impl cancelSlot {
+    /// Menandai jawaban dibatalkan dan membatalkan request sidecar-nya.
     pub async fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
         let request = lockOrRecover(&self.request).clone();
@@ -43,20 +42,23 @@ impl cancelSlot {
     }
 }
 
+/// Operasi sidecar yang dibutuhkan alur chat.
 #[allow(async_fn_in_trait)]
 pub trait chatBackend {
+    /// Membuat embedding pertanyaan.
     async fn embedQuery(&self, text: &str) -> Result<Vec<f32>, sidecarError>;
+    /// Menjalankan chat.answer dan meneruskan token.
     async fn answer(
         &self,
         params: Value,
         tokens: mpsc::UnboundedSender<Value>,
         slot: &cancelSlot,
     ) -> Result<Value, sidecarError>;
+    /// Meminta saran pertanyaan lanjutan.
     async fn suggest(&self, params: Value) -> Result<Value, sidecarError>;
 }
 
-/// Membuang penanda `[n]` yang menunjuk nomor di luar daftar passage (CHT-07) dan mengembalikan
-/// nomor yang tersisa sesuai urutan kemunculan.
+/// Membuang sitasi [n] di luar jumlah passage dan mengembalikan nomor yang tersisa.
 pub fn cleanCitations(content: &str, passageCount: usize) -> (String, Vec<i64>) {
     let mut cleaned = String::with_capacity(content.len());
     let mut numbers: Vec<i64> = Vec::new();
@@ -89,12 +91,11 @@ pub fn cleanCitations(content: &str, passageCount: usize) -> (String, Vec<i64>) 
         rest = &after[close + 1..];
     }
     cleaned.push_str(rest);
-    // Penanda yang dibuang bisa meninggalkan spasi ganda atau spasi sebelum tanda baca.
     let tidied = cleaned.replace(" .", ".").replace(" ,", ",").replace("  ", " ");
     (tidied.trim().to_string(), numbers)
 }
 
-/// Jenis error untuk `chatMessages.errorKind` dari error sidecar.
+/// Mengambil jenis error untuk disimpan di pesan chat.
 pub fn errorKindOf(error: &sidecarError) -> &str {
     match error {
         sidecarError::rpc { kind, .. } => kind.as_str(),
@@ -102,28 +103,31 @@ pub fn errorKindOf(error: &sidecarError) -> &str {
     }
 }
 
+/// Data request satu jawaban.
 pub struct answerRequest {
     pub notebookId: String,
     pub question: String,
-    /// Pesan user yang sudah ada (Regenerate); None berarti pertanyaan baru.
     pub existingUserMessageId: Option<String>,
     pub chatModel: Option<String>,
     pub contextWindow: u32,
 }
 
+/// Slot folder data yang dibagi antar-command.
 type dataSlot = Mutex<Option<openedDataDir>>;
 
+/// Menjalankan pekerjaan dengan koneksi database yang terbuka.
 fn withDb<T>(data: &dataSlot, work: impl FnOnce(&rusqlite::Connection) -> Result<T, String>) -> Result<T, String> {
     let guard = lockOrRecover(data);
     let opened = guard.as_ref().ok_or("data folder is not configured")?;
     work(&opened.connection)
 }
 
+/// Mengubah error menjadi teks.
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Menjawab satu pertanyaan sampai selesai, termasuk pertanyaan lanjutan. Mengembalikan pesan jawaban.
+/// Menjawab satu pertanyaan sampai tersimpan, lalu meminta saran pertanyaan.
 pub async fn answerQuestion(
     data: &dataSlot,
     gate: &Arc<aiGate>,
@@ -176,7 +180,6 @@ pub async fn answerQuestion(
     })?;
     emit(chatEvent::answer { message: finished.clone() });
 
-    // Pertanyaan lanjutan hanya untuk jawaban lengkap (CHT-11); kegagalannya tidak memengaruhi jawaban.
     if let answerOutcome::complete { content, .. } = &outcome {
         let params = json!({"question": request.question, "answer": content, "outputLanguage": config.outputLanguage});
         if let Ok(result) = backend.suggest(params).await {
@@ -191,12 +194,14 @@ pub async fn answerQuestion(
     Ok(finished)
 }
 
+/// Hasil akhir pembuatan jawaban.
 enum answerOutcome {
     complete { content: String, citations: Vec<newCitation> },
     notFound,
     stopped { partial: String, status: &'static str, errorKind: Option<String> },
 }
 
+/// Menjalankan retrieval, menyesuaikan prompt, dan men-stream jawaban model.
 async fn produceAnswer(
     data: &dataSlot,
     backend: &impl chatBackend,
@@ -216,7 +221,6 @@ async fn produceAnswer(
         }
     };
 
-    // Vektor pertanyaan hanya dibuat jika tabel vektor ada; selama re-index cukup FTS5 (SET-03).
     let hasVectors = withDb(data, |conn| vectorTableDimension(conn).map_err(text)).ok().flatten().is_some();
     let vector = if hasVectors {
         match backend.embedQuery(&request.question).await {
@@ -295,31 +299,34 @@ mod tests {
     use crate::db::{connection::openDatabase, migrations::migrate};
     use std::cell::RefCell;
 
+    /// Sitasi di luar jumlah passage dibuang.
     #[test]
     fn outOfRangeCitationsAreDropped() {
         assert_eq!(cleanCitations("A [1]. B [9]. C [2, 7].", 3), ("A [1]. B. C [2].".to_string(), vec![1, 2]));
         assert_eq!(cleanCitations("See [note] and [0] and [3][1]", 3), ("See [note] and and [3][1]".to_string(), vec![3, 1]));
         assert_eq!(cleanCitations("Unclosed [1", 3), ("Unclosed [1".to_string(), vec![]));
-        // Convert to source (NTE-04) membuang semua penanda dengan jumlah passage 0.
         assert_eq!(cleanCitations("Q4 fits [1]. Q5 needs more [1, 2].", 0), ("Q4 fits. Q5 needs more.".to_string(), vec![]));
     }
 
-    /// Sidecar tiruan: token dan hasil chat.answer disiapkan per tes.
+    /// Sidecar tiruan dengan token dan hasil chat.answer yang disiapkan.
     struct fakeBackend {
         tokens: Vec<(&'static str, &'static str)>,
         answer: Result<Value, sidecarError>,
         calls: RefCell<Vec<String>>,
     }
 
+    /// Membuat error RPC dengan jenis tertentu.
     fn rpcError(kind: &str) -> sidecarError {
         sidecarError::rpc { code: -32001, kind: kind.into(), message: kind.into() }
     }
 
     impl chatBackend for fakeBackend {
+        /// Mengembalikan vektor tetap dan mencatat panggilan.
         async fn embedQuery(&self, _: &str) -> Result<Vec<f32>, sidecarError> {
             self.calls.borrow_mut().push("embed".into());
             Ok(vec![1.0, 0.0])
         }
+        /// Mengirim token yang disiapkan lalu mengembalikan hasil yang disiapkan.
         async fn answer(&self, params: Value, tokens: mpsc::UnboundedSender<Value>, _: &cancelSlot) -> Result<Value, sidecarError> {
             self.calls.borrow_mut().push(format!("answer passages={}", params["passages"].as_array().unwrap().len()));
             for (channel, delta) in &self.tokens {
@@ -331,12 +338,14 @@ mod tests {
                 Err(_) => Err(sidecarError::exited),
             }
         }
+        /// Mengembalikan tiga pertanyaan tetap.
         async fn suggest(&self, _: Value) -> Result<Value, sidecarError> {
             self.calls.borrow_mut().push("suggest".into());
             Ok(json!({"questions": ["Why?", "How?", "When?"]}))
         }
     }
 
+    /// Membuat database berisi satu notebook, satu sumber, dan dua chunk.
     fn seeded(dir: &tempfile::TempDir, withVectors: bool) -> dataSlot {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
@@ -356,6 +365,7 @@ mod tests {
         Mutex::new(Some(openedDataDir { dataDir: dir.path().to_path_buf(), connection: conn, schemaVersion: 1, pendingDeletesLeft: 0 }))
     }
 
+    /// Menjalankan answerQuestion dan mengumpulkan event-nya.
     fn run(data: &dataSlot, backend: &fakeBackend, question: &str, prefix: &str) -> (chatMessage, Vec<chatEvent>) {
         let events = Mutex::new(Vec::new());
         let mut counter = 0;
@@ -381,6 +391,7 @@ mod tests {
         (message, events.into_inner().unwrap())
     }
 
+    /// Jawaban lengkap menyimpan sitasi dan saran pertanyaan.
     #[test]
     fn completeAnswerStoresCitationsAndSuggestions() {
         let dir = tempfile::tempdir().unwrap();
@@ -400,6 +411,7 @@ mod tests {
         assert!(matches!(events.last(), Some(chatEvent::suggestions { questions, .. }) if questions.len() == 3));
     }
 
+    /// Pertanyaan yang tidak relevan dijawab tanpa memanggil model.
     #[test]
     fn irrelevantQuestionIsAnsweredWithoutTheModel() {
         let dir = tempfile::tempdir().unwrap();
@@ -410,6 +422,7 @@ mod tests {
         assert!(backend.calls.borrow().is_empty());
     }
 
+    /// NOT_FOUND dari model disimpan sebagai notFound.
     #[test]
     fn modelNotFoundIsStoredAsNotFound() {
         let dir = tempfile::tempdir().unwrap();
@@ -420,6 +433,7 @@ mod tests {
         assert_eq!(*backend.calls.borrow(), ["embed", "answer passages=2"]);
     }
 
+    /// Jawaban yang dibatalkan atau terputus menyimpan teks yang sudah diterima.
     #[test]
     fn cancelledAndBrokenStreamsKeepTheReceivedText() {
         let dir = tempfile::tempdir().unwrap();
@@ -432,7 +446,6 @@ mod tests {
         let (message, _) = run(&data, &broken, "quantized weights?", "b");
         assert_eq!((message.status.as_str(), message.content.as_str()), ("failed", "Four bi"));
         assert_eq!(message.errorKind.as_deref(), Some("runtimeUnavailable"));
-        // Pertanyaan yang jawabannya dibatalkan tidak masuk riwayat prompt berikutnya.
         let history = withDb(&data, |conn| chatStore::historyBefore(conn, "n1", "b2").map_err(text)).unwrap();
         assert!(history.is_empty());
     }

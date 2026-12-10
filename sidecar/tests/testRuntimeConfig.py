@@ -1,3 +1,4 @@
+# Tes method config.update dan state runtime.
 import asyncio
 
 from arunikaSidecar.rpcServer import rpcError
@@ -5,6 +6,7 @@ from arunikaSidecar.runtimeConfig import runtimeState
 from testRpcServer import serveMessages
 
 
+# config.update menerima konfigurasi lengkap dan menolak field yang kosong.
 def testConfigUpdateAcceptsFullConfigAndRejectsMissingFields():
     params = {
         "baseUrl": "http://127.0.0.1:505",
@@ -25,6 +27,7 @@ def testConfigUpdateAcceptsFullConfigAndRejectsMissingFields():
     assert "chatModel" in byId[2]["error"]["message"]
 
 
+# Runtime yang belum dikonfigurasi berstatus tidak tersedia.
 def testUnconfiguredRuntimeIsUnavailable():
     try:
         runtimeState().requireAdapter()
@@ -34,10 +37,12 @@ def testUnconfiguredRuntimeIsUnavailable():
         raise AssertionError("expected runtimeUnavailable")
 
 
+# config.update mengganti dan menutup adapter lama.
 def testConfigUpdateReplacesAndClosesPreviousAdapter():
     from arunikaSidecar.rpcServer import rpcServer
     from arunikaSidecar.runtimeConfig import registerRuntimeHandlers
 
+    # Menjalankan dua config.update berturut-turut.
     async def run():
         server = rpcServer(lambda data: None)
         state = runtimeState()

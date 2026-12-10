@@ -1,6 +1,4 @@
-//! Kendali otomatis LM Studio (Milestone 6A): splash saat Arunika dibuka, switch di Settings > General,
-//! pemuatan ulang saat model diganti, dan pelepasan model saat Arunika ditutup.
-
+//! Kendali otomatis LM Studio: splash saat dibuka, switch di Settings, pergantian model, dan pelepasan saat keluar.
 use crate::clock::nowMillis;
 use crate::db::runtimeSettings::{self as settingsStore, runtimeSettings};
 use crate::runtimeControl::{self, controlAvailability};
@@ -10,32 +8,31 @@ use serde::Serialize;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
-/// Splash tetap tampil minimal selama ini agar tidak sekadar berkedip (keputusan 6A nomor 8).
+/// Lama minimum splash terlihat.
 const minimumSplash: Duration = Duration::from_millis(800);
-/// Lama pesan gagal ditampilkan di splash sebelum jendela utama dibuka.
+/// Lama pesan gagal tampil di splash.
 const issueOnSplash: Duration = Duration::from_millis(2500);
-/// Splash ditampilkan frontend setelah isinya siap. Jika belum terlihat setelah ini, splash dilewati,
-/// karena menampilkannya dari Rust memperlihatkan jendela kosong.
+/// Batas tunggu splash tampil sebelum dilewati.
 const splashWaitLimit: Duration = Duration::from_secs(5);
 
-/// Load dan unload LM Studio dijalankan berurutan. Dua pergantian yang tumpang tindih bisa sama-sama
-/// melihat model belum termuat lalu memuatnya dua kali (instance `<key>:2`).
+/// Kunci agar load dan unload LM Studio berjalan berurutan.
 static runtimeOperations: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Progres startup, server yang dinyalakan Arunika, dan masalah terakhir.
 pub(crate) struct controlState {
     pub(crate) progress: startupProgress,
-    /// Server dinyalakan oleh Arunika, sehingga dimatikan lagi saat Arunika ditutup.
     pub(crate) startedServer: bool,
-    /// Kegagalan terakhir yang belum ditutup pengguna, ditampilkan sebagai banner.
     pub(crate) issue: Option<startupIssue>,
 }
 
 impl Default for controlState {
+    /// State awal: sedang memeriksa.
     fn default() -> Self {
         Self { progress: startupProgress::checking(), startedServer: false, issue: None }
     }
 }
 
+/// Status kendali otomatis untuk Settings.
 #[derive(Serialize)]
 pub struct runtimeControlInfo {
     pub availability: controlAvailability,
@@ -43,18 +40,20 @@ pub struct runtimeControlInfo {
     pub issue: Option<startupIssue>,
 }
 
+/// Membaca pengaturan runtime dan status switch dari database.
 fn readSettings(state: &appState) -> Option<(runtimeSettings, bool)> {
     let data = lockOrRecover(&state.data);
     let conn = &data.as_ref()?.connection;
     Some((settingsStore::getRuntimeSettings(conn).ok()?, settingsStore::getAutoManageRuntime(conn).ok()?))
 }
 
+/// Menentukan ketersediaan kendali otomatis dari URL dan lms CLI.
 fn availabilityFor(settings: Option<&runtimeSettings>) -> controlAvailability {
     let baseUrl = settings.and_then(|settings| settings.baseUrl.clone());
     runtimeControl::availability(baseUrl.as_deref(), runtimeControl::lmsPath().as_deref())
 }
 
-/// Model yang dikelola: ada jika pengaturan lengkap, switch aktif, dan LM Studio ada di komputer ini.
+/// Model yang dikelola, jika switch aktif, pengaturan lengkap, dan kendali tersedia.
 pub(crate) fn managedTarget(settings: &runtimeSettings, enabled: bool) -> Option<managedModels> {
     if !enabled || availabilityFor(Some(settings)) != controlAvailability::available {
         return None;
@@ -67,15 +66,18 @@ pub(crate) fn managedTarget(settings: &runtimeSettings, enabled: bool) -> Option
     })
 }
 
+/// Model yang dikelola menurut pengaturan tersimpan.
 fn currentTarget(state: &appState) -> Option<managedModels> {
     let (settings, enabled) = readSettings(state)?;
     managedTarget(&settings, enabled)
 }
 
+/// Membuat IO LM Studio jika lms CLI ditemukan.
 fn lmsIo() -> Option<lmStudioIo> {
     runtimeControl::lmsPath().map(|lms| lmStudioIo { lms })
 }
 
+/// Menyusun status kendali otomatis saat ini.
 fn controlInfo(state: &appState) -> runtimeControlInfo {
     let settings = readSettings(state);
     runtimeControlInfo {
@@ -85,12 +87,13 @@ fn controlInfo(state: &appState) -> runtimeControlInfo {
     }
 }
 
+/// Menyimpan dan mengirim progres startup.
 fn report(app: &AppHandle, progress: startupProgress) {
     lockOrRecover(&app.state::<appState>().control).progress = progress.clone();
     let _ = app.emit("startupProgress", progress);
 }
 
-/// Waktu splash mulai terlihat, atau None jika splash tidak tampil dalam `splashWaitLimit`.
+/// Menunggu splash terlihat dan mengembalikan waktunya, atau None jika melewati batas.
 async fn splashShownAt(app: &AppHandle) -> Option<Instant> {
     let begin = Instant::now();
     while begin.elapsed() < splashWaitLimit {
@@ -103,9 +106,8 @@ async fn splashShownAt(app: &AppHandle) -> Option<Instant> {
     None
 }
 
-/// Dijalankan sekali saat Arunika dibuka: splash menampilkan progres, lalu jendela utama dibuka.
+/// Menyiapkan server dan model saat dibuka, lalu mengganti splash dengan jendela utama.
 pub async fn runStartupFlow(app: AppHandle) {
-    // Waktu splash terlihat dicatat terpisah, karena penyiapan bisa selesai sebelum splash tampil.
     let shown = tauri::async_runtime::spawn({
         let app = app.clone();
         async move { splashShownAt(&app).await }
@@ -128,10 +130,8 @@ pub async fn runStartupFlow(app: AppHandle) {
         control.startedServer = outcome.startedServer;
         control.issue = outcome.issue.clone();
         drop(control);
-        // Jendela utama sudah dimuat sejak awal; event ini membuatnya membaca hasil startup.
         let _ = app.emit("runtimeModelsChanged", ());
     }
-    // Jeda hanya berlaku jika splash benar-benar terlihat; jika tidak, kegagalan tetap tampil sebagai banner.
     let wait = match shown.await.ok().flatten() {
         Some(_) if outcome.as_ref().is_some_and(|outcome| outcome.issue.is_some()) => issueOnSplash,
         Some(shownAt) => minimumSplash.saturating_sub(shownAt.elapsed()),
@@ -147,8 +147,7 @@ pub async fn runStartupFlow(app: AppHandle) {
     }
 }
 
-/// Setelah pengaturan model disimpan: model lama dilepas lalu model baru dimuat di latar.
-/// Hasilnya dikabarkan lewat event `runtimeModelsChanged`.
+/// Melepas model lama dan memuat model baru di latar.
 pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, next: Option<managedModels>) {
     let (Some(next), Some(io)) = (next, lmsIo()) else { return };
     if previous.as_ref() == Some(&next) {
@@ -157,7 +156,6 @@ pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, 
     tauri::async_runtime::spawn(async move {
         let _serial = runtimeOperations.lock().await;
         let result = runtimeLifecycle::applyModelChange(&io, previous.as_ref(), &next).await;
-        // Error LM Studio tidak menyebut model mana yang gagal, jadi `model` dikosongkan.
         if let Err(detail) = result {
             lockOrRecover(&app.state::<appState>().control).issue =
                 Some(startupIssue { kind: runtimeLifecycle::issueKind::modelLoad, model: None, detail });
@@ -166,12 +164,10 @@ pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, 
     });
 }
 
-/// Dipanggil saat Arunika ditutup, sebelum sidecar dimatikan dan database ditutup.
+/// Melepas model dan mematikan server saat keluar, dengan batas waktu 10 detik.
 pub(crate) fn releaseOnExit(state: &appState) {
     let (Some(target), Some(io)) = (currentTarget(state), lmsIo()) else { return };
     let startedServer = lockOrRecover(&state.control).startedServer;
-    // Batas waktu agar penutupan aplikasi tidak tertahan jika LM Studio tidak menjawab. Timer Tokio harus
-    // dibuat di dalam runtime, jadi `timeout` dipanggil di dalam blok async yang dijalankan `block_on`.
     tauri::async_runtime::block_on(async {
         let release = async {
             let _serial = runtimeOperations.lock().await;
@@ -181,17 +177,19 @@ pub(crate) fn releaseOnExit(state: &appState) {
     });
 }
 
+/// Mengambil progres startup.
 #[tauri::command]
 pub async fn getStartupProgress(state: tauri::State<'_, appState>) -> Result<startupProgress, String> {
     Ok(lockOrRecover(&state.control).progress.clone())
 }
 
+/// Mengambil status kendali otomatis.
 #[tauri::command]
 pub async fn getRuntimeControl(state: tauri::State<'_, appState>) -> Result<runtimeControlInfo, String> {
     Ok(controlInfo(&state))
 }
 
-/// Switch di Settings > General. Saat dinyalakan, server dan model langsung disiapkan di latar.
+/// Menyimpan switch kendali otomatis dan menyiapkan runtime jika dinyalakan.
 #[tauri::command]
 pub async fn setRuntimeAutoManage(
     app: AppHandle,
@@ -218,6 +216,7 @@ pub async fn setRuntimeAutoManage(
     Ok(controlInfo(&state))
 }
 
+/// Menghapus masalah runtime yang ditampilkan.
 #[tauri::command]
 pub async fn dismissRuntimeIssue(state: tauri::State<'_, appState>) -> Result<(), String> {
     lockOrRecover(&state.control).issue = None;
@@ -228,6 +227,7 @@ pub async fn dismissRuntimeIssue(state: tauri::State<'_, appState>) -> Result<()
 mod tests {
     use super::*;
 
+    /// Pengaturan runtime contoh.
     fn settings() -> runtimeSettings {
         runtimeSettings {
             baseUrl: Some("http://127.0.0.1:505".into()),
@@ -237,9 +237,9 @@ mod tests {
         }
     }
 
+    /// Target model butuh switch aktif dan pengaturan lengkap.
     #[test]
     fn targetNeedsTheSwitchAndCompleteSettings() {
-        // Tes ini bergantung pada ada atau tidaknya `lms` di komputer yang menjalankannya.
         let hasLms = runtimeControl::lmsPath().is_some();
         assert_eq!(managedTarget(&settings(), true).is_some(), hasLms);
         assert!(managedTarget(&settings(), false).is_none());

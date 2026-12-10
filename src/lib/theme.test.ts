@@ -1,3 +1,4 @@
+// Tes tema UI.
 import { describe, expect, it } from "vitest";
 import { applyTheme, resolveTheme } from "./theme";
 

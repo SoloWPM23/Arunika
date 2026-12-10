@@ -1,9 +1,4 @@
-"""Parser DOCX dengan python-docx (SRC-09).
-
-Gaya paragraf "Heading N" dan "Title" menjadi heading, gaya daftar menjadi item daftar,
-dan tabel menjadi baris berpemisah `|`. Paragraf dan tabel dibaca sesuai urutan di dokumen.
-"""
-
+# Parser DOCX menjadi Markdown.
 import zipfile
 
 from docx import Document
@@ -14,6 +9,7 @@ from arunikaSidecar.parsers.markdownBuilder import cleanInline, extractedDocumen
 from arunikaSidecar.runtimeAdapter import runtimeError
 
 
+# Menentukan level heading dari nama gaya paragraf.
 def headingLevel(styleName: str) -> int | None:
     if styleName == "Title":
         return 1
@@ -23,6 +19,7 @@ def headingLevel(styleName: str) -> int | None:
     return None
 
 
+# Mengubah DOCX menjadi Markdown: heading, daftar, paragraf, dan tabel.
 def parseDocx(path: str) -> extractedDocument:
     try:
         document = Document(path)

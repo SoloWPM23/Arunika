@@ -1,4 +1,4 @@
-// Dialog Add sources (layar 04, SRC-01 sampai SRC-05, SRC-16). Tab Discover in my library terkunci.
+// Dialog Add sources dengan kapasitas sumber dan sisa ruang disk.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -19,6 +19,7 @@ import styles from "./addSourcesDialog.module.css";
 
 type addSourcesDialogProps = { notebookId: string; onClose: () => void };
 
+// Dialog penambahan sumber.
 export function AddSourcesDialog({ notebookId, onClose }: addSourcesDialogProps) {
   const { t, i18n } = useTranslation();
   const [draft, setDraft] = useState<sourceDraft>(emptyDraft);
@@ -30,6 +31,7 @@ export function AddSourcesDialog({ notebookId, onClose }: addSourcesDialogProps)
     tauriApi.getSourceCapacity(notebookId).then(setCapacity).catch(() => setCapacity(null));
   }, [notebookId]);
 
+  // Menambahkan sumber dari draft, lalu menyisakan yang gagal beserta alasannya.
   const add = async () => {
     setBusy(true);
     setProblems([]);
@@ -42,7 +44,6 @@ export function AddSourcesDialog({ notebookId, onClose }: addSourcesDialogProps)
         onClose();
         return;
       }
-      // Yang berhasil keluar dari antrian; yang gagal tetap ada beserta penjelasannya.
       setProblems(failed.map((result) => resultMessage(t, result)));
       setDraft(remainingDraft(draft, results));
       setCapacity(await tauriApi.getSourceCapacity(notebookId));

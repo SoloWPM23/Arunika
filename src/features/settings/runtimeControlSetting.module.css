@@ -1,4 +1,4 @@
-/* Baris pengaturan dengan switch, mengikuti baris Settings yang ada (padding 16 20, radius lg). */
+/* Gaya baris switch kendali otomatis LM Studio. */
 .row {
   display: flex;
   align-items: flex-start;
@@ -26,7 +26,6 @@
   font: var(--text-caption);
 }
 
-/* Penjelasan saat switch nonaktif: tenang, tidak tampil sebagai error. */
 .note {
   display: flex;
   align-items: flex-start;

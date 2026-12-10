@@ -1,34 +1,38 @@
-//! Antrian job di tabel jobs (Schema.md 3.11, JOB-01 sampai JOB-05).
-
+//! Antrian job latar: enqueue, claim, langkah, sukses, gagal, dan pemulihan saat start.
 use super::dbError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
+/// Prioritas job Studio.
 pub const priorityStudio: i64 = 20;
+/// Prioritas job ingest.
 pub const priorityIngest: i64 = 10;
+/// Prioritas job re-index.
 pub const priorityReindex: i64 = 0;
-/// Job selesai atau dibatalkan yang lebih tua dari ini dihapus saat aplikasi start.
+/// Umur job selesai sebelum dihapus saat start.
 pub const keepFinishedMs: i64 = 7 * 24 * 60 * 60 * 1000;
 
+/// Job yang diambil worker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct job {
     pub id: String,
     pub kind: String,
     pub notebookId: Option<String>,
     pub sourceId: Option<String>,
+    pub studioOutputId: Option<String>,
     pub stepState: Value,
     pub attempts: i64,
     pub maxAttempts: i64,
 }
 
+/// Hasil pencatatan kegagalan job.
 #[derive(Debug, PartialEq)]
 pub enum failureOutcome {
-    /// Masih ada percobaan otomatis (JOB-05); job kembali ke antrian.
     retrying,
-    /// Percobaan habis; job berstatus failed dan bisa dicoba ulang manual.
     failed,
 }
 
+/// Menambahkan job ke antrian.
 pub fn enqueue(
     conn: &Connection,
     id: &str,
@@ -45,13 +49,23 @@ pub fn enqueue(
     Ok(())
 }
 
-/// Mengambil job queued dengan prioritas tertinggi lalu yang paling lama, dan menandainya running.
+/// Menambahkan job pembuatan output Studio.
+pub fn enqueueStudio(conn: &Connection, id: &str, notebookId: &str, studioOutputId: &str, now: i64) -> Result<(), dbError> {
+    conn.execute(
+        "INSERT INTO jobs (id, kind, notebookId, studioOutputId, priority, createdAt)
+         VALUES (?1, 'generateStudio', ?2, ?3, ?4, ?5)",
+        params![id, notebookId, studioOutputId, priorityStudio, now],
+    )?;
+    Ok(())
+}
+
+/// Mengambil job queued berprioritas tertinggi lalu yang paling lama, dan menandainya running.
 pub fn claimNext(conn: &Connection, now: i64) -> Result<Option<job>, dbError> {
     let claimed = conn
         .query_row(
             "UPDATE jobs SET status = 'running', startedAt = ?1, attempts = attempts + 1
              WHERE id = (SELECT id FROM jobs WHERE status = 'queued' ORDER BY priority DESC, createdAt, id LIMIT 1)
-             RETURNING id, kind, notebookId, sourceId, stepState, attempts, maxAttempts",
+             RETURNING id, kind, notebookId, sourceId, stepState, attempts, maxAttempts, studioOutputId",
             params![now],
             |row| {
                 let stepState: String = row.get(4)?;
@@ -60,6 +74,7 @@ pub fn claimNext(conn: &Connection, now: i64) -> Result<Option<job>, dbError> {
                     kind: row.get(1)?,
                     notebookId: row.get(2)?,
                     sourceId: row.get(3)?,
+                    studioOutputId: row.get(7)?,
                     stepState: serde_json::from_str(&stepState).unwrap_or(Value::Object(Default::default())),
                     attempts: row.get(5)?,
                     maxAttempts: row.get(6)?,
@@ -70,7 +85,7 @@ pub fn claimNext(conn: &Connection, now: i64) -> Result<Option<job>, dbError> {
     Ok(claimed)
 }
 
-/// Menyimpan posisi langkah dan progres. Dipanggil di transaksi yang sama dengan hasil langkahnya.
+/// Menyimpan state langkah dan progres job.
 pub fn saveStep(conn: &Connection, jobId: &str, stepState: &Value, progress: f64, label: &str) -> Result<(), dbError> {
     conn.execute(
         "UPDATE jobs SET stepState = ?2, progress = ?3, progressLabel = ?4 WHERE id = ?1",
@@ -79,6 +94,7 @@ pub fn saveStep(conn: &Connection, jobId: &str, stepState: &Value, progress: f64
     Ok(())
 }
 
+/// Menandai job berhasil.
 pub fn succeed(conn: &Connection, jobId: &str, now: i64) -> Result<(), dbError> {
     conn.execute(
         "UPDATE jobs SET status = 'succeeded', progress = 1, finishedAt = ?2, errorKind = NULL, errorMessage = NULL
@@ -88,12 +104,12 @@ pub fn succeed(conn: &Connection, jobId: &str, now: i64) -> Result<(), dbError> 
     Ok(())
 }
 
+/// Mencatat kegagalan: diantrikan ulang selama percobaan tersisa, lalu gagal.
 pub fn fail(conn: &Connection, jobId: &str, kind: &str, message: &str, now: i64) -> Result<failureOutcome, dbError> {
     let (attempts, maxAttempts): (i64, i64) =
         conn.query_row("SELECT attempts, maxAttempts FROM jobs WHERE id = ?1", params![jobId], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })?;
-    // Langkah yang gagal dicoba lagi dari stepState terakhir yang tersimpan.
     if attempts < maxAttempts {
         conn.execute(
             "UPDATE jobs SET status = 'queued', errorKind = ?2, errorMessage = ?3 WHERE id = ?1",
@@ -108,6 +124,7 @@ pub fn fail(conn: &Connection, jobId: &str, kind: &str, message: &str, now: i64)
     Ok(failureOutcome::failed)
 }
 
+/// Membatalkan job yang masih queued atau running.
 pub fn cancel(conn: &Connection, jobId: &str, now: i64) -> Result<bool, dbError> {
     Ok(conn.execute(
         "UPDATE jobs SET status = 'cancelled', finishedAt = ?2 WHERE id = ?1 AND status IN ('queued', 'running')",
@@ -115,7 +132,7 @@ pub fn cancel(conn: &Connection, jobId: &str, now: i64) -> Result<bool, dbError>
     )? > 0)
 }
 
-/// Retry manual (SRC-17): job gagal terakhir milik sumber diantrikan lagi dengan percobaan baru.
+/// Mengantrikan ulang job gagal terakhir milik sumber dengan percobaan baru.
 pub fn requeueFailedForSource(conn: &Connection, sourceId: &str) -> Result<Option<String>, dbError> {
     Ok(conn
         .query_row(
@@ -128,11 +145,12 @@ pub fn requeueFailedForSource(conn: &Connection, sourceId: &str) -> Result<Optio
         .optional()?)
 }
 
+/// Mengambil status job.
 pub fn status(conn: &Connection, jobId: &str) -> Result<Option<String>, dbError> {
     Ok(conn.query_row("SELECT status FROM jobs WHERE id = ?1", params![jobId], |row| row.get(0)).optional()?)
 }
 
-/// Saat aplikasi start: job running dikembalikan ke antrian (JOB-04) dan job lama dibersihkan.
+/// Mengembalikan job running ke antrian dan menghapus job selesai yang lama.
 pub fn recoverOnStartup(conn: &Connection, now: i64) -> Result<usize, dbError> {
     let requeued = conn.execute("UPDATE jobs SET status = 'queued' WHERE status = 'running'", [])?;
     conn.execute(
@@ -148,6 +166,7 @@ mod tests {
     use crate::db::{connection::openDatabase, migrations::migrate};
     use serde_json::json;
 
+    /// Membuat database yang sudah dimigrasi beserta notebook dan dua sumber.
     fn migratedConnection(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 1000).unwrap();
@@ -160,6 +179,7 @@ mod tests {
         conn
     }
 
+    /// Job diambil dari prioritas tertinggi lalu yang paling lama.
     #[test]
     fn claimsHighestPriorityThenOldest() {
         let dir = tempfile::tempdir().unwrap();
@@ -171,6 +191,7 @@ mod tests {
         assert_eq!(order, ["early", "late", "reindex"]);
     }
 
+    /// Job dicoba ulang dua kali lalu gagal.
     #[test]
     fn retriesTwiceThenFails() {
         let dir = tempfile::tempdir().unwrap();
@@ -186,6 +207,7 @@ mod tests {
         assert_eq!(claimNext(&conn, 8).unwrap().unwrap().attempts, 1);
     }
 
+    /// State langkah bertahan setelah restart.
     #[test]
     fn stepStateSurvivesRestart() {
         let dir = tempfile::tempdir().unwrap();
@@ -193,12 +215,12 @@ mod tests {
         enqueue(&conn, "j1", "ingestSource", Some("n1"), Some("s1"), priorityIngest, 1).unwrap();
         let claimed = claimNext(&conn, 2).unwrap().unwrap();
         saveStep(&conn, &claimed.id, &json!({"step": "embed", "nextOrdinal": 64}), 0.4, "Embedding").unwrap();
-        // Aplikasi ditutup saat job running, lalu dibuka lagi.
         assert_eq!(recoverOnStartup(&conn, 3).unwrap(), 1);
         let resumed = claimNext(&conn, 4).unwrap().unwrap();
         assert_eq!(resumed.stepState, json!({"step": "embed", "nextOrdinal": 64}));
     }
 
+    /// Start menghapus job selesai yang lama.
     #[test]
     fn startupPrunesOldFinishedJobs() {
         let dir = tempfile::tempdir().unwrap();

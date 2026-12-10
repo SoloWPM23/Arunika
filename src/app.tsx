@@ -1,4 +1,4 @@
-// Akar aplikasi: status folder data, tema, bahasa, dan layar aktif (navigasi berbasis state).
+// Akar aplikasi: status folder data, tema, bahasa, runtime, dan layar aktif.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppBar } from "./components/appBar";
@@ -20,11 +20,18 @@ import {
 import { saveRuntimePatch } from "./lib/runtime";
 import { applyTheme, resolveTheme, systemPrefersDark, type themePreference } from "./lib/theme";
 
+// Layar yang sedang tampil.
 type screen =
   | { name: "home" }
   | { name: "notebook"; notebook: notebookSummary }
   | { name: "settings"; section?: settingsSection };
 
+// Jeda deteksi ulang LM Studio saat belum terhubung.
+const disconnectedPollMs = 5000;
+// Jeda deteksi ulang LM Studio saat sudah terhubung.
+const connectedPollMs = 15_000;
+
+// Komponen akar yang memilih onboarding atau layar utama.
 export function App() {
   const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<appStatus | null>(null);
@@ -44,11 +51,13 @@ export function App() {
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-color-scheme: dark)");
+    // Mengikuti perubahan tema sistem.
     const onChange = (event: MediaQueryListEvent) => setPrefersDark(event.matches);
     query.addEventListener("change", onChange);
     return () => query.removeEventListener("change", onChange);
   }, []);
 
+  // Memuat tema dan bahasa tersimpan.
   const loadSettings = useCallback(async () => {
     const settings = await tauriApi.getUiSettings();
     setThemePref(settings.theme);
@@ -65,7 +74,7 @@ export function App() {
       .catch((reason) => setLoadError(String(reason)));
   }, [loadSettings]);
 
-  // Status runtime dibaca setelah onboarding selesai; kegagalan deteksi tampil sebagai Not found.
+  // Mendeteksi ulang runtime dan menyimpan hasilnya.
   const refreshRuntime = useCallback(async () => {
     try {
       setRuntime(await tauriApi.detectRuntime());
@@ -78,35 +87,32 @@ export function App() {
     if (status?.onboardingCompleted) void refreshRuntime();
   }, [status?.onboardingCompleted, refreshRuntime]);
 
-  // Selama LM Studio belum terhubung, deteksi diulang setiap 5 detik agar AppBar, Home,
-  // dan Settings ikut berubah begitu server dinyalakan (sama seperti ONB-06).
   const runtimeConnected = runtime?.status === "connected";
   useEffect(() => {
-    if (!runtime || runtimeConnected) return;
-    const timer = window.setInterval(() => void refreshRuntime(), 5000);
+    if (!runtime) return;
+    const timer = window.setInterval(() => void refreshRuntime(), runtimeConnected ? connectedPollMs : disconnectedPollMs);
     return () => window.clearInterval(timer);
   }, [runtime, runtimeConnected, refreshRuntime]);
 
-  // Status sidecar diperiksa berkala; setelah 3 kegagalan berturut-turut UI menawarkan restart (NFR-REL-01).
   useEffect(() => {
     if (!status?.onboardingCompleted) return;
+    // Memeriksa status sidecar.
     const check = () => void tauriApi.getSidecarHealth().then(setSidecar).catch(() => {});
     check();
     const timer = window.setInterval(check, 10_000);
     return () => window.clearInterval(timer);
   }, [status?.onboardingCompleted]);
 
+  // Menjalankan ulang sidecar.
   const restartSidecar = () => void tauriApi.restartSidecar().then(setSidecar).catch(() => setSidecar("failed"));
 
-  // Kendali otomatis LM Studio: masalah saat dibuka atau saat model diganti tampil sebagai banner (Milestone 6A).
+  // Memuat status kendali otomatis LM Studio.
   const refreshControl = useCallback(() => void tauriApi.getRuntimeControl().then(setControl).catch(() => {}), []);
 
   useEffect(() => {
     if (!status?.onboardingCompleted) return;
     let unlisten: (() => void) | undefined;
     let active = true;
-    // Jendela utama dimuat selagi startup masih berjalan, jadi status dibaca setelah listener terpasang
-    // agar hasil startup tidak terlewat di antara keduanya.
     void tauriApi
       .onRuntimeModelsChanged(() => {
         refreshControl();
@@ -123,12 +129,13 @@ export function App() {
     };
   }, [status?.onboardingCompleted, refreshControl, refreshRuntime]);
 
+  // Menutup banner masalah runtime.
   const dismissIssue = () => {
     setControl((current) => current && { ...current, issue: null });
     void tauriApi.dismissRuntimeIssue();
   };
 
-  // Coba lagi menjalankan ulang penyiapan server dan model di latar; hasilnya datang lewat event.
+  // Menutup banner lalu menyalakan ulang kendali otomatis untuk mencoba lagi.
   const retryRuntime = async () => {
     dismissIssue();
     setControl(await tauriApi.setRuntimeAutoManage(true));
@@ -143,42 +150,47 @@ export function App() {
         ? t("runtimeIssue.modelLoad", { model: issue.model })
         : t("runtimeIssue.modelLoadUnknown");
 
+  // Menyimpan chat model yang dipilih di AppBar.
   const selectChatModel = async (chatModel: string) => {
     if (!runtime) return;
     try {
       const settings = await saveRuntimePatch(runtime.settings, { chatModel });
       setRuntime((current) => current && { ...current, settings });
     } catch {
-      // Jika gagal disimpan, tampilan dikembalikan ke kondisi runtime yang sebenarnya.
       await refreshRuntime();
     }
   };
 
-  // Pengaturan baru disimpan setelah folder data dikonfigurasi; sebelum itu hanya berlaku di memori.
+  // Menyimpan tema dan bahasa jika folder data sudah dikonfigurasi.
   const persist = (next: { theme: themePreference; language: uiLanguage }) => {
     if (status?.configured) void tauriApi.saveUiSettings(next).catch((reason) => setLoadError(String(reason)));
   };
 
+  // Mengganti tema.
   const changeTheme = (next: themePreference) => {
     setThemePref(next);
     persist({ theme: next, language });
   };
 
+  // Mengganti bahasa UI.
   const changeLanguage = (next: uiLanguage) => {
     void i18n.changeLanguage(next);
     persist({ theme: themePref, language: next });
   };
 
+  // Menyimpan status baru dan pengaturan UI setelah folder data dikonfigurasi.
   const onConfigured = async (next: appStatus) => {
     setStatus(next);
     await tauriApi.saveUiSettings({ theme: themePref, language });
   };
 
+  // Menandai onboarding selesai lalu membuka notebook pertama atau Home.
   const onOnboardingFinished = (notebook: notebookSummary | null) => {
     setStatus((current) => current && { ...current, onboardingCompleted: true });
     setScreen(notebook ? { name: "notebook", notebook } : { name: "home" });
   };
 
+  // Membuka Settings di bagian Models.
   const openModels = () => setScreen({ name: "settings", section: "models" });
 
   if (loadError) return <p role="alert">{t("app.loadError", { error: loadError })}</p>;

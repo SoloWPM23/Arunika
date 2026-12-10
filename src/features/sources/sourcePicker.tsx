@@ -1,6 +1,4 @@
-// Isi pemilih sumber (layar 04): area drop, cara lain menambah sumber, dan form teks tempelan.
-// Dipakai dialog Add sources dan onboarding langkah 3. File diantrikan dulu, lalu ditambahkan
-// bersama lewat `submitDraft`.
+// Pemilih sumber: area drop, opsi penambahan sumber, teks tempelan, dan antrian file.
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +8,7 @@ import { LockedFeature } from "../../components/lockedFeature";
 import { tauriApi, type addResult } from "../../lib/tauriApi";
 import styles from "./sourcePicker.module.css";
 
+// Draft sumber yang akan ditambahkan.
 export type sourceDraft = {
   files: string[];
   pasteOpen: boolean;
@@ -17,17 +16,21 @@ export type sourceDraft = {
   pasteText: string;
 };
 
+// Draft kosong.
 export const emptyDraft: sourceDraft = { files: [], pasteOpen: false, pasteTitle: "", pasteText: "" };
 
+// Mengambil nama file dari path.
 export const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
+// Memeriksa apakah draft tidak berisi file maupun teks tempelan.
 export function draftIsEmpty(draft: sourceDraft): boolean {
   return draft.files.length === 0 && !(draft.pasteOpen && draft.pasteText.trim());
 }
 
+// Hasil penambahan file dan teks tempelan.
 export type draftResults = { files: addResult[]; paste: addResult | null };
 
-/** Menambahkan semua file dan teks tempelan di draft ke notebook. */
+// Menambahkan semua file dan teks tempelan di draft ke notebook.
 export async function submitDraft(notebookId: string, draft: sourceDraft, fallbackTitle: string): Promise<draftResults> {
   const files = draft.files.length ? await tauriApi.addSourceFiles(notebookId, draft.files) : [];
   const paste =
@@ -37,8 +40,7 @@ export async function submitDraft(notebookId: string, draft: sourceDraft, fallba
   return { files, paste };
 }
 
-/** Draft berikutnya: hanya yang gagal karena error (bisa dicoba lagi) yang tetap tinggal.
- * Duplikat, format tidak didukung, dan batas 300 sumber tidak akan berhasil jika diulang. */
+// Menyisakan item draft yang gagal karena error sehingga bisa dicoba lagi.
 export function remainingDraft(draft: sourceDraft, results: draftResults): sourceDraft {
   const pasteFailed = results.paste !== null && results.paste.status !== "added";
   return {
@@ -51,16 +53,19 @@ export function remainingDraft(draft: sourceDraft, results: draftResults): sourc
 
 type sourcePickerProps = { draft: sourceDraft; onChange: (draft: sourceDraft) => void; disabled?: boolean };
 
+// Opsi penambahan sumber yang terkunci.
 const lockedOptions = [
   { key: "watchFolder", icon: "folder" },
   { key: "website", icon: "link" },
   { key: "youtube", icon: "youtube" },
 ] as const;
 
+// Pemilih sumber dengan dialog file, drag and drop, dan form teks tempelan.
 export function SourcePicker({ draft, onChange, disabled }: sourcePickerProps) {
   const { t } = useTranslation();
   const [dragging, setDragging] = useState(false);
 
+  // Menambahkan path ke antrian tanpa duplikat.
   const addFiles = useCallback(
     (paths: string[]) => {
       const files = [...draft.files];
@@ -70,7 +75,6 @@ export function SourcePicker({ draft, onChange, disabled }: sourcePickerProps) {
     [draft, onChange],
   );
 
-  // File yang di-drop ke jendela masuk ke antrian selama pemilih ini tampil (SRC-01).
   useEffect(() => {
     if (disabled) return;
     let unlisten: (() => void) | undefined;
@@ -84,6 +88,7 @@ export function SourcePicker({ draft, onChange, disabled }: sourcePickerProps) {
     };
   }, [addFiles, disabled]);
 
+  // Membuka dialog pemilih file sumber.
   const browse = async () => {
     const paths = await tauriApi.pickSourceFiles();
     if (paths.length) addFiles(paths);
@@ -180,7 +185,7 @@ export function SourcePicker({ draft, onChange, disabled }: sourcePickerProps) {
   );
 }
 
-/** Pesan untuk hasil yang tidak berhasil ditambahkan. */
+// Menyusun pesan untuk hasil penambahan yang tidak berhasil.
 export function resultMessage(t: TFunction, result: addResult): string {
   return t(`addSources.result.${result.status}`, {
     name: result.fileName,

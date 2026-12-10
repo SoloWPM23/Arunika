@@ -1,3 +1,4 @@
+/* Gaya layar onboarding dan ketiga langkahnya. */
 .page {
   display: flex;
   align-items: center;
@@ -69,7 +70,6 @@
   font: var(--text-body-strong);
 }
 
-/* Penanda langkah: radio untuk langkah aktif, checkbox kosong untuk langkah berikutnya. */
 .indicatorCurrent,
 .indicatorNext,
 .indicatorDone {
@@ -99,7 +99,6 @@
 }
 
 
-/* Step content: padding 40 40 32 40, jarak antarbagian 20px (layar 01). */
 .content {
   display: flex;
   flex-direction: column;
@@ -155,7 +154,6 @@
   background: var(--bg-subtle);
 }
 
-/* Kartu runtime: 100px, padding 16, radius 14; kartu terpilih ber-border accent 2px. */
 .runtimes {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -279,6 +277,5 @@
   border-radius: var(--radius-md);
   background: var(--status-warning-subtle);
   color: var(--status-warning);
-  /* Nama file panjang tanpa spasi tetap dipatah di dalam kotak. */
   overflow-wrap: anywhere;
 }

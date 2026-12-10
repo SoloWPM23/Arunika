@@ -1,13 +1,4 @@
-"""Pemecah teks Markdown menjadi chunk (SRC-10, Architecture.md bagian 7.1).
-
-- Panjang diukur dengan tokenizer model embedding nomic (dibundel di resources/).
-- Target sekitar 400 token dengan overlap sekitar 50 token.
-- Batas chunk diletakkan di awal blok (paragraf, item daftar, heading). Heading baru memulai
-  chunk baru, tanpa overlap, jika chunk berjalan sudah cukup panjang.
-- `text` selalu sama dengan `markdown[charStart:charEnd]`, sehingga passage bisa disorot persis
-  di source viewer (SRC-14).
-"""
-
+# Pemecah Markdown hasil ekstraksi menjadi chunk untuk embedding dan retrieval.
 import bisect
 import re
 from dataclasses import dataclass
@@ -16,16 +7,20 @@ from pathlib import Path
 
 from tokenizers import Tokenizer
 
+# Target panjang chunk dalam token.
 targetTokens = 400
+# Jumlah token overlap antar-chunk.
 overlapTokens = 50
-# Heading memulai chunk baru hanya jika chunk berjalan sudah sepanjang ini.
+# Panjang minimum chunk berjalan sebelum heading boleh memulai chunk baru.
 minTokensBeforeHeading = 100
 
+# Tokenizer model embedding yang dibundel.
 tokenizerPath = Path(__file__).parent / "resources" / "nomicTokenizer.json"
 headingLine = re.compile(r"(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 blockStart = re.compile(r"(?:\A|\n\n)(?=\S)")
 
 
+# Satu chunk beserta offset karakter, halaman, path heading, dan jumlah token.
 @dataclass
 class chunk:
     text: str
@@ -37,6 +32,7 @@ class chunk:
     tokenCount: int
 
 
+# Memuat tokenizer sekali dan mematikan truncation serta padding.
 @lru_cache(maxsize=1)
 def loadTokenizer() -> Tokenizer:
     tokenizer = Tokenizer.from_file(str(tokenizerPath))
@@ -45,13 +41,13 @@ def loadTokenizer() -> Tokenizer:
     return tokenizer
 
 
+# Mengembalikan offset awal setiap blok yang dipisah baris kosong.
 def blockStarts(markdown: str) -> list[int]:
-    """Offset karakter awal setiap blok (blok dipisah baris kosong)."""
     return [match.end() for match in blockStart.finditer(markdown)]
 
 
+# Mengembalikan offset, level, dan teks setiap blok heading Markdown.
 def headingSpans(markdown: str, starts: list[int]) -> list[tuple[int, int, str]]:
-    """(offset, level, teks) untuk setiap blok yang berupa heading Markdown."""
     spans = []
     for start in starts:
         lineEnd = markdown.find("\n", start)
@@ -61,8 +57,8 @@ def headingSpans(markdown: str, starts: list[int]) -> list[tuple[int, int, str]]
     return spans
 
 
+# Menyusun path heading yang berlaku di offset tertentu.
 def headingPathAt(spans: list[tuple[int, int, str]], offset: int) -> str | None:
-    """Path heading yang berlaku di offset tertentu, misalnya "4 Memory > 4.2 Cost"."""
     stack: list[tuple[int, str]] = []
     for start, level, text in spans:
         if start > offset:
@@ -73,6 +69,7 @@ def headingPathAt(spans: list[tuple[int, int, str]], offset: int) -> str | None:
     return " > ".join(text for _, text in stack) or None
 
 
+# Mencari nomor halaman untuk offset karakter dari peta halaman.
 def pageAt(pageMap: list[dict] | None, offset: int) -> int | None:
     if not pageMap:
         return None
@@ -81,6 +78,7 @@ def pageAt(pageMap: list[dict] | None, offset: int) -> int | None:
     return pageMap[max(index, 0)]["page"]
 
 
+# Memecah Markdown menjadi chunk sesuai target token, batas blok, dan heading.
 def chunkMarkdown(
     markdown: str,
     pageMap: list[dict] | None = None,
@@ -88,7 +86,6 @@ def chunkMarkdown(
     overlap: int = overlapTokens,
 ) -> list[chunk]:
     encoding = loadTokenizer().encode(markdown, add_special_tokens=False)
-    # Token tanpa offset (misalnya spasi yang dinormalisasi) tidak bisa dipakai sebagai batas.
     offsets = [offset for offset in encoding.offsets if offset[1] > offset[0]]
     if not offsets:
         return []
@@ -97,6 +94,7 @@ def chunkMarkdown(
     headingStarts = {start for start, _, _ in headings}
     tokenStarts = [start for start, _ in offsets]
 
+    # Mencari indeks token pertama yang dimulai di atau setelah offset karakter.
     def tokenIndexAt(charOffset: int) -> int:
         return bisect.bisect_left(tokenStarts, charOffset)
 
@@ -111,7 +109,6 @@ def chunkMarkdown(
         end = limit
         newSection = False
         if limit < total:
-            # Batas terbaik: heading pertama setelah chunk cukup panjang, atau awal blok terakhir.
             candidates = [index for index in blockTokens if first < index <= limit]
             heading = next(
                 (
@@ -140,7 +137,6 @@ def chunkMarkdown(
         )
         if end >= total:
             break
-        # Overlap dimulai dari awal blok jika ada di jendela overlap, agar tidak memotong kalimat.
         nextFirst = end if newSection else max(end - overlap, first + 1)
         if not newSection:
             aligned = [index for index in blockTokens if nextFirst <= index < end]

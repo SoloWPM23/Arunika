@@ -1,7 +1,10 @@
+// Tes format waktu relatif dan ukuran.
 import { describe, expect, it } from "vitest";
 import { formatBytes, formatRelativeDay } from "./format";
 
+// Waktu acuan tes.
 const now = new Date(2026, 10, 18, 15, 0).getTime();
+// Membuat timestamp beberapa hari sebelum waktu acuan.
 const daysAgo = (days: number, hour = 9) => new Date(2026, 10, 18 - days, hour, 0).getTime();
 
 describe("formatRelativeDay", () => {

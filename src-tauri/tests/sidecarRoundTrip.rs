@@ -1,3 +1,4 @@
+//! Tes integrasi klien sidecar terhadap proses sidecar sungguhan.
 #![allow(non_snake_case)]
 
 use arunikaLib::sidecarClient::{sidecarClient, sidecarError};
@@ -6,10 +7,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Folder sidecar di repo.
 fn sidecarDir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar")
 }
 
+/// Menjalankan harness sidecar untuk tes.
 async fn spawnHarness() -> Arc<sidecarClient> {
     let dir = sidecarDir();
     let python = dir.join(".venv").join("Scripts").join("python.exe");
@@ -20,6 +23,7 @@ async fn spawnHarness() -> Arc<sidecarClient> {
     client
 }
 
+/// initialize dijawab lewat stdio.
 #[tokio::test]
 async fn initializeRoundTrip() {
     let client = spawnHarness().await;
@@ -32,6 +36,7 @@ async fn initializeRoundTrip() {
     client.shutdown().await.expect("shutdown");
 }
 
+/// Unicode dan payload besar utuh.
 #[tokio::test]
 async fn unicodeAndLargePayloadSurvive() {
     let client = spawnHarness().await;
@@ -44,6 +49,7 @@ async fn unicodeAndLargePayloadSurvive() {
     client.shutdown().await.unwrap();
 }
 
+/// Print liar tidak merusak protokol.
 #[tokio::test]
 async fn strayPrintDoesNotBreakProtocol() {
     let client = spawnHarness().await;
@@ -52,6 +58,7 @@ async fn strayPrintDoesNotBreakProtocol() {
     client.shutdown().await.unwrap();
 }
 
+/// Method tidak dikenal mengembalikan error RPC.
 #[tokio::test]
 async fn unknownMethodReturnsRpcError() {
     let client = spawnHarness().await;
@@ -60,6 +67,7 @@ async fn unknownMethodReturnsRpcError() {
     client.shutdown().await.unwrap();
 }
 
+/// Request yang menunggu gagal saat sidecar mati.
 #[tokio::test]
 async fn pendingRequestFailsWhenSidecarDies() {
     let client = spawnHarness().await;
@@ -76,6 +84,7 @@ async fn pendingRequestFailsWhenSidecarDies() {
     assert!(outcome.is_err());
 }
 
+/// stderr sidecar masuk ke file log.
 #[tokio::test]
 async fn stderrGoesToLogFile() {
     use arunikaLib::logging::{defaultMaxBytes, logFile};
@@ -103,6 +112,7 @@ async fn stderrGoesToLogFile() {
     assert!(found, "sidecar stderr was not written to the log file");
 }
 
+/// config.update diterima lewat stdio.
 #[tokio::test]
 async fn configUpdateIsAcceptedOverStdio() {
     let client = spawnHarness().await;
@@ -125,6 +135,7 @@ async fn configUpdateIsAcceptedOverStdio() {
     client.shutdown().await.unwrap();
 }
 
+/// Request streaming hanya menerima tokennya sendiri.
 #[tokio::test]
 async fn streamingRequestReceivesItsOwnTokens() {
     let client = spawnHarness().await;
@@ -139,6 +150,7 @@ async fn streamingRequestReceivesItsOwnTokens() {
     client.shutdown().await.unwrap();
 }
 
+/// Request streaming bisa dibatalkan.
 #[tokio::test]
 async fn streamingRequestCanBeCancelled() {
     let client = spawnHarness().await;

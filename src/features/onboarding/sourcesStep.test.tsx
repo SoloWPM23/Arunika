@@ -1,7 +1,9 @@
+// Tes langkah onboarding sumber pertama.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourcesStep } from "./sourcesStep";
 
+// Tiruan tauriApi untuk langkah sumber.
 const api = vi.hoisted(() => ({
   createNotebook: vi.fn(),
   addSourceFiles: vi.fn(),
@@ -12,6 +14,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Notebook contoh.
 const notebook = { id: "nb1", title: "My first notebook", isPinned: false, sourceCount: 0, createdAt: 0, updatedAt: 0, lastOpenedAt: null };
 
 beforeEach(() => {

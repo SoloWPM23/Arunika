@@ -1,5 +1,4 @@
-// Source viewer (layar 09, SRC-13): source guide, metadata, dan teks hasil ekstraksi.
-// `highlight` menyorot passage yang dikutip dan menggulirnya ke tampilan (SRC-14, dipakai sitasi chat).
+// Source viewer: source guide, metadata, dan teks hasil ekstraksi dengan sorotan sitasi.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -11,11 +10,13 @@ import styles from "./sourceViewer.module.css";
 
 type sourceViewerProps = { sourceId: string; highlight?: textRange; citedNumber?: number };
 
+// Menampilkan detail sumber dan memuat ulang saat sumber berubah.
 export function SourceViewer({ sourceId, highlight, citedNumber }: sourceViewerProps) {
   const { t, i18n } = useTranslation();
   const [detail, setDetail] = useState<sourceDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Memuat detail sumber.
   const load = useCallback(() => {
     tauriApi
       .getSourceDetail(sourceId)
@@ -27,7 +28,6 @@ export function SourceViewer({ sourceId, highlight, citedNumber }: sourceViewerP
     load();
   }, [load]);
 
-  // Status, guide, dan teks berubah selama ingest; viewer ikut diperbarui.
   useEffect(() => {
     if (!detail) return;
     let unlisten: (() => void) | undefined;

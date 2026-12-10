@@ -1,4 +1,4 @@
-// Kartu notebook di Home (komponen Card/Notebook di Arunika.figcraft).
+// Kartu notebook di Home beserta menu aksinya.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "../../components/button";
@@ -16,6 +16,7 @@ type notebookCardProps = {
   onDelete: () => void;
 };
 
+// Kartu notebook dengan menu ganti nama, sematkan, dan hapus.
 export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onDelete }: notebookCardProps) {
   const { t, i18n } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -23,6 +24,7 @@ export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onD
 
   useEffect(() => {
     if (!menuOpen) return;
+    // Menutup menu saat klik di luar menu.
     const close = (event: MouseEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
     };
@@ -30,6 +32,7 @@ export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onD
     return () => window.removeEventListener("mousedown", close);
   }, [menuOpen]);
 
+  // Membuat handler menu yang menutup menu lalu menjalankan aksi.
   const choose = (action: () => void) => () => {
     setMenuOpen(false);
     action();

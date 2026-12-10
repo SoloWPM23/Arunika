@@ -1,10 +1,11 @@
-//! Tabel vektor chunkVectors (sqlite-vec). Dimensinya mengikuti embedding model aktif.
-
+//! Tabel vektor chunkVectors di sqlite-vec dengan dimensi mengikuti embedding model.
 use super::dbError;
 use rusqlite::{Connection, OptionalExtension};
 
+/// Dimensi embedding maksimum.
 pub const maxDimension: usize = 4096;
 
+/// Membaca dimensi tabel vektor dari definisinya, atau None jika belum ada.
 pub fn vectorTableDimension(conn: &Connection) -> Result<Option<usize>, dbError> {
     let sql: Option<String> = conn
         .query_row("SELECT sql FROM sqlite_master WHERE name = 'chunkVectors'", [], |row| {
@@ -19,7 +20,7 @@ pub fn vectorTableDimension(conn: &Connection) -> Result<Option<usize>, dbError>
     }))
 }
 
-/// Membuat chunkVectors dengan dimensi tertentu. Mengembalikan true jika tabel dibuat atau dibuat ulang.
+/// Membuat atau membuat ulang tabel vektor dengan dimensi tertentu.
 pub fn ensureVectorTable(conn: &Connection, dimension: usize) -> Result<bool, dbError> {
     if dimension == 0 || dimension > maxDimension {
         return Err(dbError::invalid(format!("embedding dimension {dimension} out of range")));
@@ -39,12 +40,12 @@ pub fn ensureVectorTable(conn: &Connection, dimension: usize) -> Result<bool, db
     Ok(true)
 }
 
-/// Vektor dalam format blob float32 little-endian yang dibaca sqlite-vec.
+/// Mengubah vektor menjadi blob float32 little-endian.
 pub fn vectorBlob(vector: &[f32]) -> Vec<u8> {
     vector.iter().flat_map(|value| value.to_le_bytes()).collect()
 }
 
-/// Menyimpan vektor chunk satu sumber. Vektor lama untuk chunk yang sama diganti.
+/// Menyimpan vektor chunk satu sumber dan mengganti vektor lama.
 pub fn insertVectors(
     conn: &Connection,
     notebookId: &str,
@@ -67,10 +68,12 @@ mod tests {
     use crate::db::connection::openDatabase;
     use rusqlite::params;
 
+    /// Membuat blob vektor contoh.
     fn vectorBytes(dimension: usize) -> Vec<u8> {
         (0..dimension).flat_map(|i| (i as f32).to_le_bytes()).collect()
     }
 
+    /// Tabel yang belum ada tidak punya dimensi.
     #[test]
     fn missingTableHasNoDimension() {
         let dir = tempfile::tempdir().unwrap();
@@ -78,6 +81,7 @@ mod tests {
         assert_eq!(vectorTableDimension(&conn).unwrap(), None);
     }
 
+    /// Tabel dibuat sekali dan dibuat ulang saat dimensi berubah.
     #[test]
     fn createsOnceAndRecreatesOnDimensionChange() {
         let dir = tempfile::tempdir().unwrap();
@@ -99,6 +103,7 @@ mod tests {
         assert_eq!(count, 0);
     }
 
+    /// Dimensi tidak valid ditolak.
     #[test]
     fn rejectsInvalidDimensions() {
         let dir = tempfile::tempdir().unwrap();
@@ -108,6 +113,7 @@ mod tests {
         assert_eq!(vectorTableDimension(&conn).unwrap(), None);
     }
 
+    /// Vektor tersimpan bisa dicari dan diganti.
     #[test]
     fn insertedVectorsAreSearchableAndReplaceable() {
         let dir = tempfile::tempdir().unwrap();

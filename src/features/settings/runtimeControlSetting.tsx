@@ -1,5 +1,4 @@
-// Settings > General: switch kendali otomatis LM Studio (Milestone 6A). Switch nonaktif jika LM Studio
-// tidak ada di komputer ini atau runtime berada di komputer lain, disertai penjelasannya.
+// Switch kendali otomatis LM Studio di Settings bagian General.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../../components/icon";
@@ -7,6 +6,7 @@ import { Toggle } from "../../components/toggle";
 import { tauriApi, type runtimeControl } from "../../lib/tauriApi";
 import styles from "./runtimeControlSetting.module.css";
 
+// Switch kendali otomatis yang nonaktif jika kendali tidak tersedia.
 export function RuntimeControlSetting() {
   const { t } = useTranslation();
   const [control, setControl] = useState<runtimeControl | null>(null);
@@ -20,6 +20,7 @@ export function RuntimeControlSetting() {
       .catch((reason) => setError(String(reason)));
   }, []);
 
+  // Menyimpan status switch.
   const change = async (enabled: boolean) => {
     setSaving(true);
     setError(null);

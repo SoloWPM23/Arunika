@@ -1,7 +1,9 @@
+// Tes dialog Configure chat.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigureChatDialog } from "./configureChatDialog";
 
+// Tiruan tauriApi untuk dialog Configure chat.
 const api = vi.hoisted(() => ({ getChatConfig: vi.fn(), saveChatConfig: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 

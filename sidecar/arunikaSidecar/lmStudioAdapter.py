@@ -1,10 +1,4 @@
-"""Adapter LM Studio lewat endpoint OpenAI-compatible (hasil verifikasi di SRS bagian 4.1).
-
-- Chat di-stream; `reasoning_content` dan `content` dikirim sebagai channel terpisah.
-- Output terstruktur memakai `response_format: json_schema` (strict).
-- Embedding diberi prefiks per model, misalnya `search_document: ` untuk nomic.
-"""
-
+# Adapter runtime untuk LM Studio lewat endpoint yang kompatibel dengan OpenAI.
 import json
 from typing import AsyncIterator
 
@@ -12,11 +6,13 @@ import httpx
 
 from arunikaSidecar.runtimeAdapter import channelType, embedKind, runtimeError
 
-# Model besar bisa butuh waktu lama untuk dimuat (JIT) dan menjawab; koneksi tetap dibatasi.
+# Batas waktu HTTP: lama untuk jawaban model, singkat untuk koneksi.
 defaultTimeout = httpx.Timeout(300.0, connect=5.0)
 
 
+# Klien LM Studio untuk daftar model, chat, output JSON, dan embedding.
 class lmStudioAdapter:
+    # Membuat klien HTTP yang mengabaikan proxy dari environment.
     def __init__(
         self,
         baseUrl: str,
@@ -29,15 +25,15 @@ class lmStudioAdapter:
         self.chatModel = chatModel
         self.embeddingModel = embeddingModel
         self.embeddingPrefixes = embeddingPrefixes or {}
-        # trust_env=False: proxy dari environment diabaikan, koneksi hanya ke URL runtime
-        # (NFR-SEC-01).
         self.client = httpx.AsyncClient(
             base_url=self.baseUrl, timeout=defaultTimeout, transport=transport, trust_env=False
         )
 
+    # Menutup klien HTTP.
     async def close(self) -> None:
         await self.client.aclose()
 
+    # Mengubah respons HTTP gagal menjadi runtimeError dengan jenis yang sesuai.
     @staticmethod
     def raiseFor(response: httpx.Response) -> None:
         if response.status_code < 400:
@@ -54,6 +50,7 @@ class lmStudioAdapter:
             raise runtimeError("modelNotLoaded", message or f"HTTP {response.status_code}")
         raise runtimeError("internal", message or f"HTTP {response.status_code}")
 
+    # Mengirim request HTTP dan memetakan error koneksi dan HTTP.
     async def request(self, method: str, path: str, **kwargs) -> httpx.Response:
         try:
             response = await self.client.request(method, path, **kwargs)
@@ -63,10 +60,12 @@ class lmStudioAdapter:
         self.raiseFor(response)
         return response
 
+    # Mengambil daftar model dari LM Studio.
     async def listModels(self) -> list[dict]:
         response = await self.request("GET", "/api/v1/models")
         return response.json().get("models", [])
 
+    # Menjalankan chat streaming dan menghasilkan pasangan channel dan teks.
     async def chatStream(
         self, messages: list[dict], options: dict | None = None
     ) -> AsyncIterator[tuple[channelType, str]]:
@@ -92,6 +91,7 @@ class lmStudioAdapter:
         except httpx.TransportError as error:
             raise runtimeError("runtimeUnavailable", f"LM Studio is not reachable: {error}")
 
+    # Meminta jawaban JSON sesuai skema strict dan mem-parse hasilnya.
     async def chatJson(
         self, messages: list[dict], jsonSchema: dict, schemaName: str, options: dict | None = None
     ) -> dict:
@@ -116,6 +116,7 @@ class lmStudioAdapter:
             )
         return parsed
 
+    # Membuat embedding dengan prefiks sesuai jenis teks.
     async def embed(self, texts: list[str], kind: embedKind) -> list[list[float]]:
         prefix = self.embeddingPrefixes.get(kind, "")
         body = {"model": self.embeddingModel, "input": [prefix + text for text in texts]}

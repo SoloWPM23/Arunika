@@ -1,20 +1,22 @@
-//! Pesan chat, sitasi, dan pengaturan chat per notebook (Schema.md 3.2 dan 3.6).
-
+//! Penyimpanan pesan chat, sitasi, riwayat, dan konfigurasi chat per notebook.
 use super::dbError;
 use super::sourceRepository::touchNotebook;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+/// Panjang maksimum pertanyaan.
 pub const maxQuestionLength: usize = 4000;
+/// Panjang maksimum prompt peran kustom.
 pub const maxCustomPromptLength: usize = 2000;
+/// Bahasa output yang didukung.
 pub const supportedOutputLanguages: [&str; 2] = ["en", "id"];
 const chatStyles: [&str; 3] = ["default", "learningGuide", "custom"];
 const responseLengths: [&str; 3] = ["shorter", "default", "longer"];
 
+/// Sitasi pesan beserta lokasi chunk-nya jika sumber masih ada.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct chatCitation {
     pub number: i64,
-    /// None jika sumbernya sudah dihapus; judul dan kutipan tetap tersimpan.
     pub chunkId: Option<i64>,
     pub sourceId: Option<String>,
     pub sourceTitle: String,
@@ -23,6 +25,7 @@ pub struct chatCitation {
     pub charEnd: Option<i64>,
 }
 
+/// Pesan chat beserta sitasinya.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct chatMessage {
     pub id: String,
@@ -38,6 +41,7 @@ pub struct chatMessage {
     pub citations: Vec<chatCitation>,
 }
 
+/// Sitasi baru yang disimpan untuk jawaban.
 #[derive(Debug, Clone, PartialEq)]
 pub struct newCitation {
     pub number: i64,
@@ -46,6 +50,7 @@ pub struct newCitation {
     pub excerpt: String,
 }
 
+/// Konfigurasi chat notebook: gaya, peran kustom, panjang, dan bahasa output.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct chatConfig {
     pub style: String,
@@ -54,6 +59,7 @@ pub struct chatConfig {
     pub outputLanguage: String,
 }
 
+/// Menyimpan pesan baru dan memperbarui waktu ubah notebook.
 pub fn insertMessage(
     conn: &Connection,
     id: &str,
@@ -72,7 +78,7 @@ pub fn insertMessage(
     touchNotebook(conn, notebookId, now)
 }
 
-/// Mengisi hasil akhir jawaban: `complete`, `notFound`, `cancelled`, atau `failed`.
+/// Mengisi isi, status, durasi, dan jenis error jawaban.
 pub fn finishMessage(
     conn: &Connection,
     id: &str,
@@ -88,6 +94,7 @@ pub fn finishMessage(
     Ok(())
 }
 
+/// Menyimpan sitasi jawaban.
 pub fn saveCitations(conn: &Connection, messageId: &str, citations: &[newCitation]) -> Result<(), dbError> {
     let mut insert = conn.prepare(
         "INSERT INTO messageCitations (messageId, number, chunkId, sourceTitle, excerpt) VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -98,6 +105,7 @@ pub fn saveCitations(conn: &Connection, messageId: &str, citations: &[newCitatio
     Ok(())
 }
 
+/// Menyimpan saran pertanyaan lanjutan sebagai JSON.
 pub fn setSuggestedQuestions(conn: &Connection, id: &str, questions: &[String]) -> Result<(), dbError> {
     conn.execute(
         "UPDATE chatMessages SET suggestedQuestions = ?2 WHERE id = ?1",
@@ -106,6 +114,7 @@ pub fn setSuggestedQuestions(conn: &Connection, id: &str, questions: &[String]) 
     Ok(())
 }
 
+/// Mengambil sitasi pesan beserta posisi chunk-nya.
 fn citationsOf(conn: &Connection, messageId: &str) -> Result<Vec<chatCitation>, dbError> {
     let mut statement = conn.prepare(
         "SELECT m.number, m.chunkId, c.sourceId, m.sourceTitle, m.excerpt, c.charStart, c.charEnd
@@ -128,9 +137,11 @@ fn citationsOf(conn: &Connection, messageId: &str) -> Result<Vec<chatCitation>, 
     Ok(citations)
 }
 
+/// Kolom pesan yang dibaca readMessage.
 const messageColumns: &str =
     "id, role, content, status, modelId, durationMs, feedback, suggestedQuestions, errorKind, createdAt";
 
+/// Membaca satu baris pesan beserta sitasinya.
 fn readMessage(conn: &Connection, row: &rusqlite::Row) -> Result<chatMessage, dbError> {
     let id: String = row.get(0)?;
     let suggested: Option<String> = row.get(7)?;
@@ -149,7 +160,7 @@ fn readMessage(conn: &Connection, row: &rusqlite::Row) -> Result<chatMessage, db
     })
 }
 
-/// Thread chat notebook (CHT-01), urut dari pesan paling lama.
+/// Mengambil semua pesan notebook dari yang paling lama.
 pub fn listMessages(conn: &Connection, notebookId: &str) -> Result<Vec<chatMessage>, dbError> {
     let mut statement = conn.prepare(&format!(
         "SELECT {messageColumns} FROM chatMessages WHERE notebookId = ?1 ORDER BY createdAt, rowid"
@@ -162,15 +173,14 @@ pub fn listMessages(conn: &Connection, notebookId: &str) -> Result<Vec<chatMessa
     Ok(messages)
 }
 
+/// Mengambil satu pesan.
 pub fn getMessage(conn: &Connection, id: &str) -> Result<Option<chatMessage>, dbError> {
     let mut statement = conn.prepare(&format!("SELECT {messageColumns} FROM chatMessages WHERE id = ?1"))?;
     let mut rows = statement.query(params![id])?;
     rows.next()?.map(|row| readMessage(conn, row)).transpose()
 }
 
-/// Riwayat untuk prompt (CHT-12): pasangan pertanyaan dan jawaban `complete` sebelum pesan `beforeId`,
-/// urut dari yang paling lama. Pertanyaan yang jawabannya gagal, dihentikan, atau tidak ditemukan
-/// dilewati, karena pesan user berturut-turut tanpa jawaban membuat model menjawab pertanyaan lama.
+/// Mengambil pasangan pertanyaan dan jawaban complete sebelum pesan tertentu.
 pub fn historyBefore(conn: &Connection, notebookId: &str, beforeId: &str) -> Result<Vec<(String, String)>, dbError> {
     let mut statement = conn.prepare(
         "SELECT role, content, status FROM chatMessages
@@ -191,7 +201,7 @@ pub fn historyBefore(conn: &Connection, notebookId: &str, beforeId: &str) -> Res
     Ok(history)
 }
 
-/// Pertanyaan terakhir dan jawabannya, untuk Regenerate (Schema.md 3.6).
+/// Mengambil pertanyaan terakhir beserta id jawabannya untuk regenerate.
 pub fn lastExchange(conn: &Connection, notebookId: &str) -> Result<Option<(String, String, String)>, dbError> {
     Ok(conn
         .query_row(
@@ -207,11 +217,13 @@ pub fn lastExchange(conn: &Connection, notebookId: &str) -> Result<Option<(Strin
         .optional()?)
 }
 
+/// Menghapus satu pesan.
 pub fn deleteMessage(conn: &Connection, id: &str) -> Result<(), dbError> {
     conn.execute("DELETE FROM chatMessages WHERE id = ?1", params![id])?;
     Ok(())
 }
 
+/// Menyimpan feedback -1, 0, atau 1 untuk jawaban.
 pub fn setFeedback(conn: &Connection, id: &str, feedback: i64) -> Result<bool, dbError> {
     if !(-1..=1).contains(&feedback) {
         return Err(dbError::invalid(format!("feedback must be -1, 0, or 1, got {feedback}")));
@@ -219,17 +231,18 @@ pub fn setFeedback(conn: &Connection, id: &str, feedback: i64) -> Result<bool, d
     Ok(conn.execute("UPDATE chatMessages SET feedback = ?2 WHERE id = ?1 AND role = 'assistant'", params![id, feedback])? == 1)
 }
 
-/// Menghapus seluruh riwayat chat notebook (CHT-14). Sitasi ikut terhapus lewat cascade.
+/// Menghapus seluruh pesan notebook.
 pub fn clearHistory(conn: &Connection, notebookId: &str, now: i64) -> Result<(), dbError> {
     conn.execute("DELETE FROM chatMessages WHERE notebookId = ?1", params![notebookId])?;
     touchNotebook(conn, notebookId, now)
 }
 
-/// Pesan yang tertinggal `streaming` saat aplikasi dibuka berarti jawabannya terputus (Schema.md 3.6).
+/// Menandai jawaban yang masih streaming sebagai gagal karena terputus.
 pub fn failInterruptedAnswers(conn: &Connection) -> Result<usize, dbError> {
     Ok(conn.execute("UPDATE chatMessages SET status = 'failed', errorKind = 'interrupted' WHERE status = 'streaming'", [])?)
 }
 
+/// Membaca konfigurasi chat notebook.
 pub fn getChatConfig(conn: &Connection, notebookId: &str) -> Result<Option<chatConfig>, dbError> {
     Ok(conn
         .query_row(
@@ -240,7 +253,7 @@ pub fn getChatConfig(conn: &Connection, notebookId: &str) -> Result<Option<chatC
         .optional()?)
 }
 
-/// Configure chat (CHT-13). Teks peran hanya disimpan untuk gaya Custom.
+/// Memvalidasi lalu menyimpan konfigurasi chat; peran hanya disimpan untuk gaya custom.
 pub fn saveChatConfig(conn: &Connection, notebookId: &str, config: &chatConfig, now: i64) -> Result<chatConfig, dbError> {
     if !chatStyles.contains(&config.style.as_str()) {
         return Err(dbError::invalid(format!("unsupported chat style {}", config.style)));
@@ -275,6 +288,7 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate};
 
+    /// Membuat database dengan notebook, sumber, dan chunk contoh.
     fn seeded(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
@@ -289,6 +303,7 @@ mod tests {
         conn
     }
 
+    /// Jawaban tersimpan dengan sitasi dan saran pertanyaan.
     #[test]
     fn storesAnAnswerWithCitationsAndSuggestions() {
         let dir = tempfile::tempdir().unwrap();
@@ -309,6 +324,7 @@ mod tests {
         assert_eq!(updatedAt, 10);
     }
 
+    /// Riwayat melewati jawaban yang tidak selesai dan regenerate menemukan pertukaran terakhir.
     #[test]
     fn historySkipsUnfinishedAnswersAndRegenerateFindsTheLastExchange() {
         let dir = tempfile::tempdir().unwrap();
@@ -319,7 +335,6 @@ mod tests {
         insertMessage(&conn, "a2", "n1", "assistant", "", "failed", None, 2).unwrap();
         insertMessage(&conn, "u3", "n1", "user", "Third?", "complete", None, 3).unwrap();
         insertMessage(&conn, "a3", "n1", "assistant", "", "streaming", None, 3).unwrap();
-        // Pertanyaan kedua tidak ikut karena jawabannya gagal; riwayat tetap berpasangan.
         let history = historyBefore(&conn, "n1", "u3").unwrap();
         assert_eq!(history.iter().map(|(_, c)| c.as_str()).collect::<Vec<_>>(), ["First?", "One [1]."]);
         assert_eq!(lastExchange(&conn, "n1").unwrap(), Some(("u3".into(), "Third?".into(), "a3".into())));
@@ -327,6 +342,7 @@ mod tests {
         assert_eq!(getMessage(&conn, "a3").unwrap().unwrap().status, "failed");
     }
 
+    /// Sumber yang dihapus tetap menyisakan teks sitasi.
     #[test]
     fn deletedSourceKeepsTheCitationText() {
         let dir = tempfile::tempdir().unwrap();
@@ -338,6 +354,7 @@ mod tests {
         assert_eq!((citation.chunkId, citation.sourceId.as_deref(), citation.excerpt.as_str()), (None, None, "Quantized weights"));
     }
 
+    /// Feedback, hapus riwayat, dan konfigurasi divalidasi.
     #[test]
     fn feedbackClearAndConfigAreValidated() {
         let dir = tempfile::tempdir().unwrap();

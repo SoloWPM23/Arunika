@@ -1,9 +1,9 @@
-//! Pengaturan global berbentuk key-value JSON (Schema.md 3.1).
-
+//! Pengaturan global berbentuk key-value JSON.
 use super::dbError;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 
+/// Membaca satu setting sebagai JSON.
 pub fn getSetting(conn: &Connection, key: &str) -> Result<Option<Value>, dbError> {
     let raw: Option<String> = conn
         .query_row("SELECT value FROM settings WHERE key = ?1", params![key], |row| row.get(0))
@@ -12,6 +12,7 @@ pub fn getSetting(conn: &Connection, key: &str) -> Result<Option<Value>, dbError
         .transpose()
 }
 
+/// Menyimpan atau menimpa satu setting.
 pub fn setSetting(conn: &Connection, key: &str, value: &Value, now: i64) -> Result<(), dbError> {
     conn.execute(
         "INSERT INTO settings (key, value, updatedAt) VALUES (?1, ?2, ?3)
@@ -27,12 +28,14 @@ mod tests {
     use crate::db::{connection::openDatabase, migrations::migrate};
     use serde_json::json;
 
+    /// Membuat database yang sudah dimigrasi.
     fn migratedConnection(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 1000).unwrap();
         conn
     }
 
+    /// Setting yang belum ada bernilai None.
     #[test]
     fn missingSettingIsNone() {
         let dir = tempfile::tempdir().unwrap();
@@ -40,6 +43,7 @@ mod tests {
         assert_eq!(getSetting(&conn, "model.chat").unwrap(), None);
     }
 
+    /// Setting tersimpan bisa dibaca dan ditimpa.
     #[test]
     fn setThenGetRoundTripsAndOverwrites() {
         let dir = tempfile::tempdir().unwrap();

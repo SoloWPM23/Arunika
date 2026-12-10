@@ -1,18 +1,49 @@
-//! Retrieval hybrid untuk chat (CHT-02, CHT-03, CHT-04): KNN sqlite-vec dan FTS5 bm25, masing-masing
-//! 40 kandidat, digabung dengan Reciprocal Rank Fusion. Hanya sumber yang dicentang dan `ready` dipakai.
-
+//! Retrieval hybrid KNN sqlite-vec dan FTS5 bm25 yang digabung dengan reciprocal rank fusion.
 use crate::db::dbError;
 use crate::db::vectorTable::{vectorBlob, vectorTableDimension};
 use rusqlite::{params, params_from_iter, Connection};
 
+/// Jumlah kandidat dari setiap daftar pencarian.
 pub const candidatesPerList: usize = 40;
-pub const passagesPerAnswer: usize = 8;
+/// Jumlah passage untuk satu jawaban chat.
+pub const passagesPerAnswer: usize = 12;
+/// Konstanta k reciprocal rank fusion.
 const rrfK: f64 = 60.0;
+/// Jumlah maksimum kata penting dalam query FTS5.
 const maxQueryTerms: usize = 32;
-/// Kemiripan cosine minimum passage terbaik (CHT-04). Diukur dari eval set pada 2026-11-20:
-/// pertanyaan di sumber paling rendah 0,722, pertanyaan di luar topik 0,673 dan 0,683.
+/// Kemiripan cosine minimum passage terbaik.
 pub const relevanceThreshold: f64 = 0.70;
 
+/// Kata umum bahasa Inggris dan Indonesia yang dibuang dari query FTS5.
+const stopwords: &[&str] = &[
+    "a", "about", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does", "did", "for", "from",
+    "how", "in", "is", "it", "its", "mean", "means", "of", "on", "or", "stand", "stands", "that", "the",
+    "this", "to", "was", "were", "what", "when", "where", "which", "who", "why", "with", "explain",
+    "describe", "tell", "me", "according", "there", "their", "they", "have", "has", "ada", "adalah",
+    "agar", "akan", "apa", "apakah", "atau", "bagaimana", "berapa", "dalam", "dan", "dari", "dengan",
+    "di", "ini", "itu", "jelaskan", "juga", "kapan", "ke", "kenapa", "kepanjangan", "maksud", "mana",
+    "mengapa", "menurut", "oleh", "pada", "saja", "sebutkan", "secara", "seperti", "siapa", "untuk",
+    "yang", "arti", "artinya", "bisa", "dapat", "tentang", "tersebut", "jika", "kalau", "saat", "sebagai",
+];
+
+/// Cakupan sumber: chat hanya ready, Studio juga summarizing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum retrievalScope {
+    chat,
+    studio,
+}
+
+impl retrievalScope {
+    /// Filter SQL status sumber untuk cakupan.
+    fn statusFilter(self) -> &'static str {
+        match self {
+            retrievalScope::chat => "s.status = 'ready'",
+            retrievalScope::studio => "s.status IN ('ready', 'summarizing')",
+        }
+    }
+}
+
+/// Passage hasil retrieval.
 #[derive(Debug, Clone, PartialEq)]
 pub struct retrievedPassage {
     pub chunkId: i64,
@@ -21,39 +52,49 @@ pub struct retrievedPassage {
     pub text: String,
 }
 
+/// Hasil retrieval beserta kemiripan terbaik dan status cakupan kata kunci.
 #[derive(Debug, Clone, PartialEq)]
 pub struct retrievalResult {
     pub passages: Vec<retrievedPassage>,
-    /// Kemiripan cosine passage terbaik dari pencarian vektor; None jika tidak ada vektor
-    /// (misalnya selama re-index, SET-03).
     pub bestSimilarity: Option<f64>,
+    pub keywordCovered: bool,
 }
 
 impl retrievalResult {
-    /// Tanpa passage, atau passage terbaik terlalu jauh dari pertanyaan, jawaban tetap dipakai
-    /// tanpa memanggil model (CHT-04).
+    /// Relevan jika ada passage dan kata kunci tercakup atau kemiripan terbaik mencapai ambang.
     pub fn isRelevant(&self) -> bool {
-        !self.passages.is_empty() && self.bestSimilarity.is_none_or(|similarity| similarity >= relevanceThreshold)
+        !self.passages.is_empty()
+            && (self.keywordCovered || self.bestSimilarity.is_none_or(|similarity| similarity >= relevanceThreshold))
     }
 }
 
-/// Query FTS5 dari kata-kata pertanyaan. Setiap kata diapit tanda kutip dan digabung dengan OR,
-/// sehingga karakter dan kata khusus FTS5 dari pengguna (`"`, `*`, `-`, NEAR, OR) tidak dieksekusi.
-pub fn ftsQuery(question: &str) -> Option<String> {
+/// Mengambil kata penting pertanyaan: huruf kecil, minimal 2 karakter, tanpa kata umum dan duplikat.
+pub fn queryTerms(question: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
     for word in question.split(|c: char| !c.is_alphanumeric()) {
         let term = word.to_lowercase();
-        if term.chars().count() >= 2 && !terms.contains(&term) {
+        if term.chars().count() >= 2 && !stopwords.contains(&term.as_str()) && !terms.contains(&term) {
             terms.push(term);
         }
         if terms.len() == maxQueryTerms {
             break;
         }
     }
-    (!terms.is_empty()).then(|| terms.iter().map(|term| format!("\"{term}\"")).collect::<Vec<_>>().join(" OR "))
+    terms
 }
 
-/// Peringkat gabungan: setiap daftar menyumbang 1 / (60 + peringkat).
+/// Mengapit setiap kata dengan tanda kutip dan menggabungkannya dengan operator.
+fn quoted(terms: &[String], operator: &str) -> String {
+    terms.iter().map(|term| format!("\"{term}\"")).collect::<Vec<_>>().join(operator)
+}
+
+/// Menyusun query FTS5 OR dari kata penting pertanyaan.
+pub fn ftsQuery(question: &str) -> Option<String> {
+    let terms = queryTerms(question);
+    (!terms.is_empty()).then(|| quoted(&terms, " OR "))
+}
+
+/// Menggabungkan peringkat beberapa daftar dengan skor 1 / (k + peringkat).
 pub fn reciprocalRankFusion(lists: &[Vec<i64>]) -> Vec<i64> {
     let mut scores: Vec<(i64, f64)> = Vec::new();
     for list in lists {
@@ -69,24 +110,43 @@ pub fn reciprocalRankFusion(lists: &[Vec<i64>]) -> Vec<i64> {
     scores.into_iter().map(|(id, _)| id).collect()
 }
 
-fn keywordSearch(conn: &Connection, notebookId: &str, question: &str) -> Result<Vec<i64>, dbError> {
+/// Mencari chunk dengan FTS5 bm25 di sumber terpilih notebook.
+fn keywordSearch(conn: &Connection, notebookId: &str, question: &str, scope: retrievalScope) -> Result<Vec<i64>, dbError> {
     let Some(query) = ftsQuery(question) else { return Ok(Vec::new()) };
-    let mut statement = conn.prepare(
+    let mut statement = conn.prepare(&format!(
         "SELECT c.id FROM chunksFts
          JOIN chunks c ON c.id = chunksFts.rowid
          JOIN sources s ON s.id = c.sourceId
-         WHERE chunksFts MATCH ?1 AND c.notebookId = ?2 AND s.isSelected = 1 AND s.status = 'ready'
+         WHERE chunksFts MATCH ?1 AND c.notebookId = ?2 AND s.isSelected = 1 AND {}
          ORDER BY bm25(chunksFts)
          LIMIT ?3",
-    )?;
+        scope.statusFilter()
+    ))?;
     let ids = statement
         .query_map(params![query, notebookId, candidatesPerList as i64], |row| row.get(0))?
         .collect::<Result<Vec<i64>, _>>()?;
     Ok(ids)
 }
 
-/// Kandidat KNN beserta kemiripannya, setelah disaring ke sumber yang dicentang dan `ready`.
-fn vectorSearch(conn: &Connection, notebookId: &str, vector: &[f32]) -> Result<Vec<(i64, f64)>, dbError> {
+/// Memeriksa apakah ada satu passage yang memuat semua kata penting pertanyaan.
+fn keywordCoverage(conn: &Connection, notebookId: &str, question: &str, scope: retrievalScope) -> Result<bool, dbError> {
+    let terms = queryTerms(question);
+    if terms.is_empty() {
+        return Ok(false);
+    }
+    let mut statement = conn.prepare(&format!(
+        "SELECT count(*) FROM (SELECT c.id FROM chunksFts
+         JOIN chunks c ON c.id = chunksFts.rowid
+         JOIN sources s ON s.id = c.sourceId
+         WHERE chunksFts MATCH ?1 AND c.notebookId = ?2 AND s.isSelected = 1 AND {}
+         LIMIT 1)",
+        scope.statusFilter()
+    ))?;
+    Ok(statement.query_row(params![quoted(&terms, " AND "), notebookId], |row| row.get::<_, i64>(0))? > 0)
+}
+
+/// Mencari chunk dengan KNN lalu menyaring ke sumber terpilih yang boleh dipakai.
+fn vectorSearch(conn: &Connection, notebookId: &str, vector: &[f32], scope: retrievalScope) -> Result<Vec<(i64, f64)>, dbError> {
     if vectorTableDimension(conn)? != Some(vector.len()) {
         return Ok(Vec::new());
     }
@@ -99,7 +159,7 @@ fn vectorSearch(conn: &Connection, notebookId: &str, vector: &[f32]) -> Result<V
             Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
         })?
         .collect::<Result<Vec<_>, _>>()?;
-    let usable = usableChunks(conn, &hits.iter().map(|(id, _)| *id).collect::<Vec<_>>())?;
+    let usable = usableChunks(conn, &hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), scope)?;
     Ok(hits
         .into_iter()
         .filter(|(id, _)| usable.contains(id))
@@ -107,19 +167,22 @@ fn vectorSearch(conn: &Connection, notebookId: &str, vector: &[f32]) -> Result<V
         .collect())
 }
 
-fn usableChunks(conn: &Connection, ids: &[i64]) -> Result<Vec<i64>, dbError> {
+/// Menyaring id chunk ke sumber terpilih sesuai cakupan.
+fn usableChunks(conn: &Connection, ids: &[i64], scope: retrievalScope) -> Result<Vec<i64>, dbError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
     let placeholders = vec!["?"; ids.len()].join(", ");
     let mut statement = conn.prepare(&format!(
         "SELECT c.id FROM chunks c JOIN sources s ON s.id = c.sourceId
-         WHERE c.id IN ({placeholders}) AND s.isSelected = 1 AND s.status = 'ready'"
+         WHERE c.id IN ({placeholders}) AND s.isSelected = 1 AND {}",
+        scope.statusFilter()
     ))?;
     let usable = statement.query_map(params_from_iter(ids.iter()), |row| row.get(0))?.collect::<Result<Vec<i64>, _>>()?;
     Ok(usable)
 }
 
+/// Membaca teks dan judul sumber untuk id chunk sesuai urutan.
 fn loadPassages(conn: &Connection, ids: &[i64]) -> Result<Vec<retrievedPassage>, dbError> {
     let mut statement = conn.prepare(
         "SELECT c.id, c.sourceId, s.title, c.text FROM chunks c JOIN sources s ON s.id = c.sourceId WHERE c.id = ?1",
@@ -133,22 +196,35 @@ fn loadPassages(conn: &Connection, ids: &[i64]) -> Result<Vec<retrievedPassage>,
     Ok(passages)
 }
 
-/// Pencarian hybrid untuk satu pertanyaan. `queryVector` None berarti hanya FTS5 yang dipakai.
+/// Retrieval chat dengan jumlah passage bawaan.
 pub fn retrieve(
     conn: &Connection,
     notebookId: &str,
     question: &str,
     queryVector: Option<&[f32]>,
 ) -> Result<retrievalResult, dbError> {
+    retrieveScoped(conn, notebookId, question, queryVector, retrievalScope::chat, passagesPerAnswer)
+}
+
+/// Retrieval hybrid dengan cakupan sumber dan jumlah passage tertentu.
+pub fn retrieveScoped(
+    conn: &Connection,
+    notebookId: &str,
+    question: &str,
+    queryVector: Option<&[f32]>,
+    scope: retrievalScope,
+    limit: usize,
+) -> Result<retrievalResult, dbError> {
     let vectorHits = match queryVector {
-        Some(vector) => vectorSearch(conn, notebookId, vector)?,
+        Some(vector) => vectorSearch(conn, notebookId, vector, scope)?,
         None => Vec::new(),
     };
     let bestSimilarity = vectorHits.iter().map(|(_, similarity)| *similarity).reduce(f64::max);
     let vectorIds: Vec<i64> = vectorHits.iter().map(|(id, _)| *id).collect();
-    let keywordIds = keywordSearch(conn, notebookId, question)?;
-    let fused: Vec<i64> = reciprocalRankFusion(&[vectorIds, keywordIds]).into_iter().take(passagesPerAnswer).collect();
-    Ok(retrievalResult { passages: loadPassages(conn, &fused)?, bestSimilarity })
+    let keywordIds = keywordSearch(conn, notebookId, question, scope)?;
+    let keywordCovered = keywordCoverage(conn, notebookId, question, scope)?;
+    let fused: Vec<i64> = reciprocalRankFusion(&[vectorIds, keywordIds]).into_iter().take(limit).collect();
+    Ok(retrievalResult { passages: loadPassages(conn, &fused)?, bestSimilarity, keywordCovered })
 }
 
 #[cfg(test)]
@@ -156,6 +232,7 @@ mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate, vectorTable::{ensureVectorTable, insertVectors}};
 
+    /// SQL data contoh untuk tes.
     const seedSql: &str = "
         INSERT INTO notebooks (id, title, createdAt, updatedAt) VALUES ('n1', 'One', 0, 0), ('n2', 'Two', 0, 0);
         INSERT INTO sources (id, notebookId, kind, title, storedFileName, byteSize, contentHash, status,
@@ -172,6 +249,7 @@ mod tests {
           (5, 's4', 'n2', 0, 'Quantized weights in another notebook', 0, 10, 8);
     ";
 
+    /// Membuat database berisi data contoh.
     fn seeded(dir: &tempfile::TempDir) -> Connection {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
@@ -179,6 +257,7 @@ mod tests {
         conn
     }
 
+    /// Menambahkan vektor contoh.
     fn withVectors(conn: &Connection) {
         ensureVectorTable(conn, 2).unwrap();
         insertVectors(conn, "n1", "s1", &[(1, vec![1.0, 0.0]), (2, vec![0.0, 1.0])]).unwrap();
@@ -187,13 +266,32 @@ mod tests {
         insertVectors(conn, "n2", "s4", &[(5, vec![1.0, 0.0])]).unwrap();
     }
 
+    /// Query FTS5 mengutip setiap kata dan membuang kata umum.
     #[test]
-    fn ftsQueryQuotesEveryTerm() {
-        assert_eq!(ftsQuery("What is \"Q4_K_M\"?").as_deref(), Some("\"what\" OR \"is\" OR \"q4\""));
-        assert_eq!(ftsQuery("NEAR OR -minus *star").as_deref(), Some("\"near\" OR \"or\" OR \"minus\" OR \"star\""));
+    fn ftsQueryQuotesEveryTermAndSkipsCommonWords() {
+        assert_eq!(ftsQuery("What is \"Q4_K_M\"?").as_deref(), Some("\"q4\""));
+        assert_eq!(ftsQuery("NEAR OR -minus *star").as_deref(), Some("\"near\" OR \"minus\" OR \"star\""));
+        assert_eq!(queryTerms("Apa kepanjangan FIGRF?"), ["figrf"]);
+        assert_eq!(queryTerms("What does SMOTE stand for?"), ["smote"]);
         assert_eq!(ftsQuery("?! a"), None);
+        assert_eq!(ftsQuery("What is it?"), None);
     }
 
+    /// Pertanyaan pendek yang tercakup kata kunci lolos ambang.
+    #[test]
+    fn shortQuestionCoveredByKeywordsPassesTheThreshold() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = seeded(&dir);
+        withVectors(&conn);
+        let covered = retrieve(&conn, "n1", "What are quantized weights?", Some(&[-1.0, 0.2])).unwrap();
+        assert!(covered.keywordCovered && covered.isRelevant());
+        let unselected = retrieve(&conn, "n1", "What is an unselected source?", Some(&[-1.0, 0.2])).unwrap();
+        assert!(!unselected.keywordCovered);
+        let missing = retrieve(&conn, "n1", "What is LightGBM?", Some(&[-1.0, 0.2])).unwrap();
+        assert!(!missing.isRelevant());
+    }
+
+    /// Karakter khusus tidak merusak query SQL.
     #[test]
     fn specialCharactersNeverBreakTheSqlQuery() {
         let dir = tempfile::tempdir().unwrap();
@@ -203,6 +301,7 @@ mod tests {
         }
     }
 
+    /// Pencarian kata kunci hanya memakai sumber terpilih yang ready di notebook itu.
     #[test]
     fn keywordSearchUsesOnlySelectedReadySourcesOfTheNotebook() {
         let dir = tempfile::tempdir().unwrap();
@@ -214,6 +313,7 @@ mod tests {
         assert!(result.isRelevant());
     }
 
+    /// Pencarian vektor menyaring sumber dan melaporkan kemiripan.
     #[test]
     fn vectorSearchFiltersSourcesAndReportsSimilarity() {
         let dir = tempfile::tempdir().unwrap();
@@ -223,24 +323,92 @@ mod tests {
         assert_eq!(result.passages.iter().map(|p| p.chunkId).collect::<Vec<_>>(), [1, 2]);
         assert!((result.bestSimilarity.unwrap() - 1.0).abs() < 1e-6);
         assert!(result.isRelevant());
-        // Vektor dengan dimensi lain (embedding model berganti) diabaikan, FTS5 tetap jalan.
         let other = retrieve(&conn, "n1", "cache", Some(&[1.0, 0.0, 0.0])).unwrap();
         assert_eq!((other.passages.len(), other.bestSimilarity), (1, None));
     }
 
+    /// Kemiripan rendah tidak relevan.
     #[test]
     fn lowSimilarityIsNotRelevant() {
         let result = retrievalResult {
             passages: vec![retrievedPassage { chunkId: 1, sourceId: "s1".into(), sourceTitle: "A".into(), text: "t".into() }],
             bestSimilarity: Some(0.65),
+            keywordCovered: false,
         };
         assert!(!result.isRelevant());
-        assert!(!retrievalResult { passages: Vec::new(), bestSimilarity: None }.isRelevant());
+        assert!(!retrievalResult { passages: Vec::new(), bestSimilarity: None, keywordCovered: true }.isRelevant());
     }
 
+    /// Fusion mengunggulkan chunk yang muncul di kedua daftar.
     #[test]
     fn fusionRewardsAgreementBetweenLists() {
         assert_eq!(reciprocalRankFusion(&[vec![10, 20, 30], vec![30, 40]]), [30, 10, 20, 40]);
         assert_eq!(reciprocalRankFusion(&[vec![], vec![]]), Vec::<i64>::new());
+    }
+
+    /// Retrieval notebook 300 sumber tetap di bawah 300 ms.
+    #[test]
+    #[ignore = "benchmark; butuh build release"]
+    fn largeNotebookRetrievalStaysWithinBudget() {
+        const sourceCount: usize = 300;
+        const chunksPerSource: usize = 100;
+        const dimension: usize = 768;
+        let dir = tempfile::tempdir().unwrap();
+        let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
+        migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
+        ensureVectorTable(&conn, dimension).unwrap();
+        let mut seed: u64 = 42;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as usize
+        };
+        let words: Vec<String> = (0..3000).map(|index| format!("word{index}")).collect();
+        let tx = conn.transaction().unwrap();
+        tx.execute("INSERT INTO notebooks (id, title, createdAt, updatedAt) VALUES ('n1', 'Large', 0, 0)", []).unwrap();
+        let mut chunkId: i64 = 0;
+        for source in 0..sourceCount {
+            let sourceId = format!("s{source}");
+            tx.execute(
+                "INSERT INTO sources (id, notebookId, kind, title, storedFileName, byteSize, contentHash, status, isSelected,
+                                      createdAt, updatedAt) VALUES (?1, 'n1', 'pdf', ?1, ?1, 1, ?1, 'ready', 1, 0, 0)",
+                params![sourceId],
+            )
+            .unwrap();
+            let mut pairs = Vec::new();
+            for ordinal in 0..chunksPerSource {
+                chunkId += 1;
+                let mut text: Vec<String> = (0..220).map(|_| words[next() % words.len()].clone()).collect();
+                if next() % 10 == 0 {
+                    text.push("SMOTE results".into());
+                }
+                text.push("the RF model".into());
+                tx.execute(
+                    "INSERT INTO chunks (id, sourceId, notebookId, ordinal, text, charStart, charEnd, tokenCount)
+                     VALUES (?1, ?2, 'n1', ?3, ?4, 0, 1, 300)",
+                    params![chunkId, sourceId, ordinal as i64, text.join(" ")],
+                )
+                .unwrap();
+                let vector: Vec<f32> = (0..dimension).map(|_| (next() % 1000) as f32 / 1000.0 - 0.5).collect();
+                pairs.push((chunkId, vector));
+            }
+            insertVectors(&tx, "n1", &sourceId, &pairs).unwrap();
+        }
+        tx.commit().unwrap();
+        let query: Vec<f32> = (0..dimension).map(|_| (next() % 1000) as f32 / 1000.0 - 0.5).collect();
+        let questions = [
+            "What does SMOTE stand for?",
+            "What does RF stand for?",
+            "How do word12 and word345 relate to word2001 in the evaluation of word77?",
+        ];
+        for question in questions {
+            retrieve(&conn, "n1", question, Some(&query)).unwrap();
+            let started = std::time::Instant::now();
+            for _ in 0..5 {
+                retrieve(&conn, "n1", question, Some(&query)).unwrap();
+            }
+            let average = started.elapsed() / 5;
+            println!("{question}: rata-rata {average:?} untuk {} chunk", sourceCount * chunksPerSource);
+            assert!(average < std::time::Duration::from_millis(300), "NFR-PERF-06 dilanggar: {average:?}");
+        }
     }
 }

@@ -1,5 +1,5 @@
-// Ilustrasi "reading desk at dawn" dari Arunika.figcraft (komponen 11314), dipakai di onboarding.
-// Warna memakai token tema agar ikut berganti light dan dark. Diekspor dari data vektor figCraft.
+// Ilustrasi meja baca untuk onboarding.
+// Ilustrasi SVG yang warnanya mengikuti token tema.
 export function ReadingDeskIllustration({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 300 176" aria-hidden="true" focusable="false">

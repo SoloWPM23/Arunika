@@ -1,3 +1,4 @@
+//! Tes integrasi supervisor sidecar: restart, batas kegagalan, dan ping.
 #![allow(non_snake_case)]
 
 use arunikaLib::sidecarClient::{sidecarClient, sidecarError};
@@ -8,10 +9,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Folder sidecar di repo.
 fn sidecarDir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar")
 }
 
+/// Launcher harness sidecar yang menghitung jumlah peluncuran.
 fn harnessLauncher(launches: Arc<AtomicU32>) -> launcher {
     Arc::new(move || {
         let launches = launches.clone();
@@ -26,15 +29,16 @@ fn harnessLauncher(launches: Arc<AtomicU32>) -> launcher {
     })
 }
 
+/// Jeda restart dan ping yang singkat untuk tes.
 fn fastTiming() -> supervisorTiming {
     supervisorTiming { restartDelays: vec![Duration::from_millis(50)], pingTimeout: Duration::from_millis(500) }
 }
 
+/// Sidecar dijalankan ulang setelah crash dan konfigurasi dikirim ulang.
 #[tokio::test]
 async fn restartsAfterCrashAndReappliesConfig() {
     let launches = Arc::new(AtomicU32::new(0));
     let supervisor = sidecarSupervisor::new(harnessLauncher(launches.clone()), fastTiming());
-    // Port 9 tidak dipakai, jadi adapter yang terkonfigurasi melaporkan "not reachable".
     let config = json!({"baseUrl": "http://127.0.0.1:9", "chatModel": "c", "embeddingModel": "e"});
     supervisor.configure(config).await.expect("configure");
     assert!(matches!(supervisor.request("test.crash", json!({})).await, Err(sidecarError::exited)));
@@ -53,6 +57,7 @@ async fn restartsAfterCrashAndReappliesConfig() {
     supervisor.shutdown().await;
 }
 
+/// Supervisor berhenti setelah tiga kegagalan berturut-turut sampai restart manual.
 #[tokio::test]
 async fn stopsAfterThreeConsecutiveFailuresUntilManualRestart() {
     let attempts = Arc::new(AtomicU32::new(0));
@@ -65,13 +70,13 @@ async fn stopsAfterThreeConsecutiveFailuresUntilManualRestart() {
     assert!(matches!(supervisor.request("ping", json!({})).await, Err(sidecarError::unavailable(_))));
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
     assert_eq!(supervisor.health().await, sidecarHealth::failed);
-    // Tidak ada percobaan otomatis lagi sampai restart manual.
     assert!(supervisor.request("ping", json!({})).await.is_err());
     assert_eq!(attempts.load(Ordering::SeqCst), 3);
     assert!(supervisor.restart().await.is_err());
     assert_eq!(attempts.load(Ordering::SeqCst), 6);
 }
 
+/// Restart manual memulihkan supervisor setelah gagal.
 #[tokio::test]
 async fn manualRestartRecoversAfterFailures() {
     let launches = Arc::new(AtomicU32::new(0));
@@ -85,6 +90,7 @@ async fn manualRestartRecoversAfterFailures() {
     supervisor.shutdown().await;
 }
 
+/// Ping mematikan sidecar yang membeku.
 #[tokio::test]
 async fn pingKillsAFrozenSidecar() {
     let launches = Arc::new(AtomicU32::new(0));

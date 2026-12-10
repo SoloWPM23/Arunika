@@ -1,4 +1,4 @@
-/* Jendela splash 360x248 tanpa bingkai. Logo adalah satu-satunya elemen berwarna; status tenang di bawah. */
+/* Gaya jendela splash. */
 .splash {
   display: flex;
   flex-direction: column;

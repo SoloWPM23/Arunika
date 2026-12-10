@@ -20,10 +20,11 @@ Yang sudah berfungsi:
 - Source viewer: source guide, teks hasil ekstraksi, dan passage yang ditunjuk sitasi, lengkap dengan sorotannya.
 - Chat: jawaban dengan sitasi bernomor yang bisa diklik, tampilan proses berpikir model yang bisa dibuka selama menjawab, Stop dan Regenerate, saran pertanyaan lanjutan, serta pengaturan gaya, panjang jawaban, dan bahasa output (Inggris atau Indonesia) per notebook.
 - Notes: menulis catatan sendiri dalam Markdown, menyimpan jawaban chat beserta sitasinya, dan menjadikan catatan apa pun sebagai sumber.
+- Laporan Studio: briefing doc, panduan belajar, atau laporan sesuai deskripsi Anda, dibuat di latar dari sumber yang dicentang dengan sitasi yang bisa diklik. Laporan bisa disalin atau di-export sebagai Markdown.
 - Kendali LM Studio: Arunika bisa menyalakan server LM Studio saat dibuka, menjaga model tetap termuat, lalu melepasnya saat ditutup. Fitur ini bisa dimatikan di Settings > General.
 - Antarmuka bahasa Inggris dan Indonesia, tema terang dan gelap.
 
-Yang belum dibuat: Studio (report, flashcard, quiz, mind map), export dan import notebook, serta installer Windows. Fitur yang direncanakan untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development".
+Yang belum dibuat: bagian Studio lainnya (flashcard, quiz, mind map), export dan import notebook, serta installer Windows. Fitur yang direncanakan untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development".
 
 ## Yang dibutuhkan
 

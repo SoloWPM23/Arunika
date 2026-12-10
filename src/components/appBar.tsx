@@ -1,4 +1,4 @@
-// Bilah atas di semua layar setelah onboarding (komponen AppBar di Arunika.figcraft).
+// Bilah atas aplikasi: logo, judul layar, status offline, pemilih model, tema, dan Settings.
 import { useTranslation } from "react-i18next";
 import logoUrl from "../assets/arunikaLogo.svg";
 import type { runtimeOverview } from "../lib/tauriApi";
@@ -19,6 +19,7 @@ type appBarProps = {
   onOpenSettings: () => void;
 };
 
+// Bilah atas aplikasi.
 export function AppBar({
   title,
   theme,

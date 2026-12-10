@@ -1,7 +1,9 @@
+// Tes komponen Icon.
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Icon, iconSvgs } from "./icon";
 
+// Semua file TSX mentah untuk memeriksa nama ikon yang dipakai.
 const sources = import.meta.glob("../**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<
   string,
   string

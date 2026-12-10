@@ -1,4 +1,4 @@
-/* Layar 04: area drop 190px berbingkai putus-putus, opsi 84px, jarak antarbagian 20px. */
+/* Gaya area drop, opsi sumber, form teks tempelan, dan antrian file. */
 .picker {
   display: flex;
   flex-direction: column;
@@ -52,7 +52,6 @@
   gap: 10px;
 }
 
-/* Semua kartu opsi setinggi baris grid, termasuk yang dibungkus LockedFeature. */
 .options > * {
   display: flex;
   min-width: 0;

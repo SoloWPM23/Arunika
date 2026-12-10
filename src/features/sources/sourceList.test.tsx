@@ -1,8 +1,10 @@
+// Tes daftar sumber.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceList } from "./sourceList";
 import { source } from "./sourceTestData";
 
+// Tiruan tauriApi untuk daftar sumber.
 const api = vi.hoisted(() => ({
   setSourcesSelected: vi.fn(),
   renameSource: vi.fn(),
@@ -16,6 +18,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockResolvedValue(undefined);
 });
 
+// Menampilkan SourceList dengan sumber contoh.
 const renderList = (sources = [source("a"), source("b", { isSelected: false })], onOpen = vi.fn()) =>
   render(
     <SourceList notebookId="n1" sources={sources} embeddingModel="nomic" onOpenSource={onOpen} onError={vi.fn()} />,

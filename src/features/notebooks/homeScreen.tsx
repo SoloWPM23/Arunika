@@ -1,4 +1,4 @@
-// Home: daftar notebook (NBK-01 sampai NBK-06, layar 02).
+// Layar Home: daftar notebook, pencarian, urutan, status runtime, dan statistik library.
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -23,8 +23,10 @@ type homeScreenProps = {
   onManageModels: () => void;
 };
 
+// Pilihan urutan notebook.
 const sorts: notebookSort[] = ["recent", "title", "pinned"];
 
+// Layar Home.
 export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScreenProps) {
   const { t, i18n } = useTranslation();
   const [search, setSearch] = useState("");
@@ -36,6 +38,7 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
   const [renameTitle, setRenameTitle] = useState("");
   const [deleting, setDeleting] = useState<notebookSummary | null>(null);
 
+  // Memuat ulang daftar notebook dan statistik library.
   const refresh = useCallback(async () => {
     try {
       const [list, library] = await Promise.all([
@@ -54,6 +57,7 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
     void refresh();
   }, [refresh]);
 
+  // Menjalankan aksi notebook lalu memuat ulang daftar.
   const run = async (work: () => Promise<unknown>) => {
     try {
       await work();
@@ -63,23 +67,28 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
     }
   };
 
+  // Membuat notebook baru lalu membukanya.
   const createNotebook = () =>
     run(async () => onOpenNotebook(await tauriApi.createNotebook(t("home.untitled"))));
 
+  // Mencatat waktu buka notebook lalu membukanya.
   const openNotebook = (notebook: notebookSummary) =>
     run(async () => onOpenNotebook(await tauriApi.openNotebook(notebook.id)));
 
+  // Membuka dialog ganti nama notebook.
   const startRename = (notebook: notebookSummary) => {
     setRenaming(notebook);
     setRenameTitle(notebook.title);
   };
 
+  // Menyimpan nama baru notebook.
   const confirmRename = () => {
     const target = renaming;
     setRenaming(null);
     if (target) void run(() => tauriApi.renameNotebook(target.id, renameTitle));
   };
 
+  // Menghapus notebook yang dikonfirmasi.
   const confirmDelete = () => {
     const target = deleting;
     setDeleting(null);
@@ -88,7 +97,7 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
 
   const now = Date.now();
 
-  // Kartu runtime: status LM Studio dan model yang dipakai (layar 02).
+  // Mengambil nama tampilan model dari key-nya.
   const modelName = (models: runtimeOverview["chatModels"], key: string | null) =>
     models.find((model) => model.key === key)?.displayName ?? key ?? "";
   const connected = runtime?.status === "connected";

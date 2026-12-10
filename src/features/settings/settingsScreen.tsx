@@ -1,5 +1,4 @@
-// Settings (layar 16): General, Appearance, Models & runtimes, Language, About.
-// Storage & privacy dan Keyboard shortcuts dikerjakan di milestone berikutnya; Audio & voices terkunci (SET-06).
+// Layar Settings: General, Appearance, Models, Language, dan About.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
@@ -11,6 +10,7 @@ import { ModelsSettings } from "./modelsSettings";
 import { RuntimeControlSetting } from "./runtimeControlSetting";
 import styles from "./settingsScreen.module.css";
 
+// Bagian Settings yang bisa dibuka.
 export type settingsSection = "general" | "appearance" | "models" | "language" | "about";
 
 type settingsScreenProps = {
@@ -21,14 +21,14 @@ type settingsScreenProps = {
   onChangeLanguage: (language: uiLanguage) => void;
   runtime: runtimeOverview | null;
   onRuntimeChange: (runtime: runtimeOverview) => void;
-  /** Arunika sendiri yang memuat model di LM Studio (Milestone 6A). */
   managedRuntime: boolean;
   initialSection?: settingsSection;
 };
 
-// Urutan menu mengikuti layar 16. Bagian v1 yang belum dibuat nonaktif; Audio & voices terkunci (v2+).
+// Item menu Settings beserta statusnya: siap, belum dibuat, atau terkunci.
 type navItem = { key: string; icon: string; state: "ready" | "later" | "locked" };
 
+// Item menu Settings sesuai urutan tampil.
 const navItems: navItem[] = [
   { key: "general", icon: "settings", state: "ready" },
   { key: "appearance", icon: "sun", state: "ready" },
@@ -40,9 +40,12 @@ const navItems: navItem[] = [
   { key: "about", icon: "info", state: "ready" },
 ];
 
+// Pilihan tema.
 const themes: themePreference[] = ["light", "dark", "system"];
+// Pilihan bahasa UI.
 const languages: uiLanguage[] = ["en", "id"];
 
+// Layar Settings dengan menu samping dan isi bagian aktif.
 export function SettingsScreen({
   status,
   theme,

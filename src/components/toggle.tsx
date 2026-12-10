@@ -1,15 +1,15 @@
-// Switch on/off dari komponen Toggle/On dan Toggle/Off di Arunika.figcraft (layar 15).
+// Switch on dan off.
 import styles from "./toggle.module.css";
 
 type toggleProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
-  /** Id elemen yang menamai switch, biasanya judul baris pengaturan. */
   labelledBy: string;
   describedBy?: string;
 };
 
+// Switch yang melaporkan nilai kebalikannya saat diklik.
 export function Toggle({ checked, onChange, disabled, labelledBy, describedBy }: toggleProps) {
   return (
     <button

@@ -1,9 +1,11 @@
+// Tes panel chat: streaming, sitasi, aksi jawaban, dan riwayat.
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { chatEvent } from "../../lib/tauriApi";
 import { ChatPanel, plainAnswer } from "./chatPanel";
 import { citation, message } from "./chatTestData";
 
+// Tiruan tauriApi untuk panel chat.
 const api = vi.hoisted(() => ({
   listChat: vi.fn(),
   askQuestion: vi.fn(),
@@ -17,13 +19,18 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Pesan pertanyaan contoh.
 const question = message("u1", { role: "user", content: "How much memory?", modelId: null, durationMs: null });
+// Jawaban yang masih streaming.
 const placeholder = message("a1", { status: "streaming", durationMs: null });
+// Jawaban selesai dengan satu sitasi.
 const answered = message("a1", { content: "About 8 GB [1].", citations: [citation(1)] });
 
-/** askQuestion tiruan yang mengirim event berurutan dan menunggu sampai `finish` dipanggil. */
+// Membuat askQuestion tiruan yang mengirim event sesuai perintah tes dan selesai saat finish dipanggil.
 function scriptedAsk() {
+  // Penerus event ke panel, diisi saat askQuestion tiruan dipanggil.
   let send: (event: chatEvent) => void = () => {};
+  // Penyelesai askQuestion tiruan.
   let finish: () => void = () => {};
   api.askQuestion.mockImplementation((_id: string, _q: string, onEvent: (event: chatEvent) => void) => {
     send = onEvent;
@@ -32,6 +39,7 @@ function scriptedAsk() {
   return { send: (event: chatEvent) => act(() => send(event)), finish: () => act(async () => finish()) };
 }
 
+// Elemen ChatPanel dengan jumlah sumber, handler sitasi, dan jawaban tersimpan tertentu.
 const panel = (usableSourceCount = 3, onOpenCitation = vi.fn(), savedMessageIds: ReadonlySet<string> = new Set()) => (
   <ChatPanel
     className=""
@@ -43,6 +51,7 @@ const panel = (usableSourceCount = 3, onOpenCitation = vi.fn(), savedMessageIds:
   />
 );
 
+// Menampilkan ChatPanel.
 const renderPanel = (usableSourceCount = 3, onOpenCitation = vi.fn()) => render(panel(usableSourceCount, onOpenCitation));
 
 beforeEach(() => {
@@ -90,7 +99,6 @@ describe("ChatPanel", () => {
     const { rerender } = render(panel());
     fireEvent.click(await screen.findByRole("button", { name: "Save to note" }));
     expect(api.saveResponseToNote).toHaveBeenCalledWith("a1");
-    // Status Saved datang dari daftar catatan milik layar notebook.
     rerender(panel(3, vi.fn(), new Set(["a1"])));
     expect(screen.getByRole("button", { name: "Saved" })).toBeDisabled();
   });

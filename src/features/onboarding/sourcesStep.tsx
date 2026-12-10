@@ -1,4 +1,4 @@
-// Onboarding langkah 3: sumber pertama masuk ke notebook pertama. Langkah ini boleh dilewati (ONB-09).
+// Langkah onboarding ketiga: sumber pertama masuk ke notebook pertama, boleh dilewati.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
@@ -15,14 +15,15 @@ import styles from "./onboardingScreen.module.css";
 
 type sourcesStepProps = { onBack: () => void; onFinished: (notebook: notebookSummary | null) => void };
 
+// Langkah penambahan sumber pertama.
 export function SourcesStep({ onBack, onFinished }: sourcesStepProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<sourceDraft>(emptyDraft);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  // Notebook yang sudah dibuat; jika sebagian sumber gagal, pengguna membaca penjelasannya dulu.
   const [created, setCreated] = useState<notebookSummary | null>(null);
 
+  // Menandai onboarding selesai lalu membuka notebook atau Home.
   const finish = async (notebook: notebookSummary | null) => {
     setBusy(true);
     try {
@@ -34,6 +35,7 @@ export function SourcesStep({ onBack, onFinished }: sourcesStepProps) {
     }
   };
 
+  // Membuat notebook pertama dan menambahkan sumbernya, lalu menampilkan sumber yang gagal.
   const create = async () => {
     setBusy(true);
     setProblems([]);

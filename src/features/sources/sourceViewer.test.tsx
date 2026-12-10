@@ -1,11 +1,14 @@
+// Tes source viewer.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceViewer } from "./sourceViewer";
 import { detail } from "./sourceTestData";
 
+// Tiruan tauriApi untuk source viewer.
 const api = vi.hoisted(() => ({ getSourceDetail: vi.fn(), retrySource: vi.fn(), onSourcesChanged: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
+// Pemicu event sourcesChanged, diisi saat tiruan onSourcesChanged dipanggil.
 let notifyChanged: (notebookId: string) => void = () => {};
 
 beforeEach(() => {

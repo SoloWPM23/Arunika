@@ -1,3 +1,4 @@
+// Tes teks jawaban bersitasi.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AnswerText, answerParagraphs } from "./answerText";

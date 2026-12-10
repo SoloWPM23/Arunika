@@ -1,4 +1,4 @@
-/* Layar 16: kartu radius 14, baris 72px dengan padding 14/16 dan 20, judul bagian 16px. */
+/* Gaya Settings bagian Models. */
 .subtitle {
   margin-top: calc(var(--space-1) - var(--space-6));
   color: var(--text-secondary);

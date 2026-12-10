@@ -1,10 +1,10 @@
-// Dialog modal sederhana untuk konfirmasi dan input singkat.
+// Dialog modal untuk konfirmasi dan input singkat.
 import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconButton } from "./button";
 import styles from "./modal.module.css";
 
-/** `wide` dipakai dialog besar seperti Add sources (720px, layar 04); `medium` dipakai Configure chat (600px, layar 08). */
+// Properti Modal; wide dan medium mengatur lebar dialog.
 type modalProps = {
   title: string;
   onClose: () => void;
@@ -14,19 +14,18 @@ type modalProps = {
   medium?: boolean;
 };
 
+// Dialog modal dengan fokus awal, Escape untuk menutup, dan fokus kembali saat ditutup.
 export function Modal({ title, onClose, children, actions, wide, medium }: modalProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
-  // onClose disimpan di ref agar efek fokus hanya berjalan sekali saat modal dibuka.
-  // Jika efek bergantung pada onClose, setiap render ulang (misalnya saat mengetik) memindahkan fokus.
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
-    // Input diutamakan; tombol tutup di header bukan tujuan fokus awal.
     (dialog?.querySelector<HTMLElement>("input") ?? dialog?.querySelector<HTMLElement>(`.${styles.actions} button`))?.focus();
+    // Menutup dialog saat Escape ditekan.
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCloseRef.current();
     };

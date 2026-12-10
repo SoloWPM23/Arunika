@@ -1,17 +1,14 @@
-"""Parser HTML dengan BeautifulSoup (SRC-09). Dipakai juga oleh parser EPUB.
-
-Teks disimpan sebagai Markdown, bukan HTML (Architecture.md bagian 10): heading, paragraf,
-daftar, blok kode, dan baris tabel. Navigasi, skrip, dan gaya dibuang.
-"""
-
+# Parser HTML menjadi Markdown, dipakai juga oleh parser EPUB.
 from bs4 import BeautifulSoup, NavigableString, Tag
 
 from arunikaSidecar.parsers.markdownBuilder import cleanInline, extractedDocument, markdownBuilder
 
+# Tag yang dibuang beserta isinya.
 droppedTags = {"script", "style", "noscript", "nav", "footer", "aside", "form", "svg"}
-# Kelas elemen yang hanya berisi tombol atau label antarmuka (misalnya "[ edit ]" di Wikipedia).
+# Kelas elemen yang hanya berisi kontrol antarmuka.
 noiseClasses = {"mw-editsection"}
 headingTags = {f"h{level}": level for level in range(1, 7)}
+# Tag yang diperlakukan sebagai blok.
 blockTags = {
     "p",
     "div",
@@ -27,10 +24,11 @@ blockTags = {
 }
 
 
+# Menelusuri elemen HTML dan menambahkan blok Markdown sesuai urutan dokumen.
 def renderInto(builder: markdownBuilder, node: Tag) -> None:
-    """Menelusuri pohon HTML dan menambahkan blok Markdown sesuai urutan dokumen."""
     pending: list[str] = []
 
+    # Menulis teks inline yang tertunda sebagai satu paragraf.
     def flush() -> None:
         text = cleanInline(" ".join(pending))
         pending.clear()
@@ -74,23 +72,20 @@ def renderInto(builder: markdownBuilder, node: Tag) -> None:
     flush()
 
 
+# Membuang elemen antarmuka di seluruh dokumen.
 def removeNoise(soup: BeautifulSoup) -> None:
-    """Membuang elemen antarmuka di mana pun letaknya, termasuk di dalam heading."""
     for element in soup.find_all(class_=lambda value: value in noiseClasses):
         element.decompose()
 
 
+# Menghitung jumlah karakter paragraf di dalam elemen.
 def paragraphChars(node: Tag) -> int:
     paragraphs = [node] if node.name == "p" else node.find_all("p")
     return sum(len(paragraph.get_text()) for paragraph in paragraphs)
 
 
+# Mencari elemen terdalam yang memuat minimal 80% teks paragraf halaman.
 def contentRoot(soup: BeautifulSoup) -> Tag:
-    """Elemen terdalam yang memuat minimal 80% teks paragraf halaman.
-
-    Dengan cara ini menu, pemilih bahasa, dan sidebar di sekitar isi utama ikut terbuang
-    tanpa aturan khusus per situs.
-    """
     node = soup.body or soup
     total = paragraphChars(node)
     if total < 200:
@@ -109,6 +104,7 @@ def contentRoot(soup: BeautifulSoup) -> Tag:
         node = dominant
 
 
+# Mengubah teks HTML menjadi dokumen Markdown beserta judulnya.
 def htmlToDocument(html: str | bytes) -> extractedDocument:
     soup = BeautifulSoup(html, "lxml")
     removeNoise(soup)
@@ -116,13 +112,13 @@ def htmlToDocument(html: str | bytes) -> extractedDocument:
     root = contentRoot(soup)
     builder = markdownBuilder()
     headline = soup.find("h1")
-    # Judul halaman sering berada di luar isi utama; tetap dijadikan heading pertama.
     if headline is not None and root.find("h1") is None:
         builder.heading(1, headline.get_text(" "))
     renderInto(builder, root)
     return extractedDocument(builder.build(), title or None)
 
 
+# Membaca file HTML dan mengubahnya menjadi dokumen.
 def parseHtml(path: str) -> extractedDocument:
     with open(path, "rb") as file:
         return htmlToDocument(file.read())

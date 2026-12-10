@@ -1,7 +1,9 @@
+// Tes penampil Markdown sumber.
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { MarkdownView, markdownBlocks } from "./markdownView";
 
+// Markdown contoh dengan berbagai jenis blok.
 const markdown = "# Guide\n\nFirst paragraph about memory.\n\n- A list item\n\n```\ncode()\n```\n\n| a | b |";
 
 describe("markdownBlocks", () => {
