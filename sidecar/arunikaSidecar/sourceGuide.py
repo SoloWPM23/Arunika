@@ -5,6 +5,8 @@ from arunikaSidecar.runtimeAdapter import runtimeAdapter, runtimeError
 
 # Jumlah percobaan untuk output terstruktur.
 maxStructuredAttempts = 3
+# Jumlah ringkasan bagian maksimum dalam satu prompt penggabungan.
+combineBatchSize = 12
 # Nama bahasa untuk instruksi model.
 languageNames = {"en": "English", "id": "Indonesian"}
 
@@ -124,6 +126,16 @@ async def guidePart(
     )
 
 
-# Menggabungkan ringkasan bagian menjadi guide akhir.
+# Menggabungkan ringkasan bagian per kelompok sampai muat satu prompt, lalu menjadi guide akhir.
 async def guideCombine(adapter: runtimeAdapter, parts: list[dict], outputLanguage: str) -> dict:
+    while len(parts) > combineBatchSize:
+        parts = [
+            await structuredGuide(
+                adapter,
+                combineMessages(parts[start : start + combineBatchSize], outputLanguage),
+                partSchema,
+                1,
+            )
+            for start in range(0, len(parts), combineBatchSize)
+        ]
     return await structuredGuide(adapter, combineMessages(parts, outputLanguage), finalSchema, 3)

@@ -89,17 +89,6 @@ def answerMessages(
     return messages
 
 
-# Mengambil nomor passage yang dikutip, tanpa duplikat, sesuai urutan kemunculan.
-def citedNumbers(content: str) -> list[int]:
-    numbers: list[int] = []
-    for match in citationPattern.finditer(content):
-        for part in match.group(1).split(","):
-            number = int(part)
-            if number not in numbers:
-                numbers.append(number)
-    return numbers
-
-
 # Menahan token jawaban selama teksnya masih bisa menjadi NOT_FOUND.
 class notFoundGate:
     # Membuat gate dengan buffer kosong.
@@ -123,7 +112,7 @@ class notFoundGate:
         return ""
 
 
-# Menjalankan chat streaming dan mengembalikan jawaban, status not found, dan nomor sitasi.
+# Menjalankan chat streaming dan mengembalikan jawaban beserta status not found.
 async def answer(adapter: runtimeAdapter, params: dict, sendToken) -> dict:
     messages = answerMessages(
         params["question"],
@@ -142,8 +131,8 @@ async def answer(adapter: runtimeAdapter, params: dict, sendToken) -> dict:
         if visible:
             await sendToken("content", visible)
     if not content.strip() or notFoundLine.search(content):
-        return {"content": "", "notFound": True, "citedNumbers": []}
-    return {"content": content.strip(), "notFound": False, "citedNumbers": citedNumbers(content)}
+        return {"content": "", "notFound": True}
+    return {"content": content.strip(), "notFound": False}
 
 
 # Skema validasi tiga pertanyaan lanjutan.

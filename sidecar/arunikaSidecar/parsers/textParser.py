@@ -7,10 +7,12 @@ headingLine = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
 paragraphSplit = re.compile(r"\n\s*\n")
 
 
-# Membaca file teks sebagai UTF-8, lalu cp1252 jika gagal.
+# Membaca file teks sesuai BOM Unicode 16-bit, selain itu sebagai UTF-8 lalu cp1252.
 def readText(path: str) -> str:
     with open(path, "rb") as file:
         data = file.read()
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
     for encoding in ("utf-8-sig", "cp1252"):
         try:
             return data.decode(encoding)

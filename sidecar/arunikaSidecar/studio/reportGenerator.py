@@ -1,11 +1,10 @@
 # Generator Report Studio: Markdown bersitasi dari source guide dan passage.
 import re
 
+from arunikaSidecar.chat import citationPattern
 from arunikaSidecar.runtimeAdapter import runtimeAdapter, runtimeError
 from arunikaSidecar.sourceGuide import languageName
 
-# Pola penanda sitasi [n].
-citationPattern = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 # Pola baris judul `# Judul`.
 titleLine = re.compile(r"^\s*#\s+(.+?)\s*#*\s*$")
 
@@ -86,17 +85,6 @@ def userPrompt(guides: list[dict], passages: list[dict]) -> str:
     return "\n\n".join(parts)
 
 
-# Mengambil nomor passage yang dikutip, tanpa duplikat.
-def citedNumbers(content: str) -> list[int]:
-    numbers: list[int] = []
-    for match in citationPattern.finditer(content):
-        for part in match.group(1).split(","):
-            number = int(part)
-            if number not in numbers:
-                numbers.append(number)
-    return numbers
-
-
 # Memisahkan baris `# Judul` pertama dari isi laporan.
 def splitTitle(content: str) -> tuple[str, str]:
     lines = content.strip().splitlines()
@@ -112,7 +100,7 @@ def splitTitle(content: str) -> tuple[str, str]:
     return "", content.strip()
 
 
-# Membuat laporan dan mengembalikan judul, isi Markdown, dan nomor sitasi.
+# Membuat laporan dan mengembalikan judul dan isi Markdown.
 async def generateReport(adapter: runtimeAdapter, params: dict) -> dict:
     subtype = params.get("subtype") or "briefingDoc"
     options = params.get("options") or {}
@@ -132,4 +120,4 @@ async def generateReport(adapter: runtimeAdapter, params: dict) -> dict:
     title, body = splitTitle(content)
     if not body:
         raise runtimeError("emptyOutput", "the model returned an empty report")
-    return {"title": title, "contentMarkdown": body, "citedNumbers": citedNumbers(body)}
+    return {"title": title, "contentMarkdown": body}

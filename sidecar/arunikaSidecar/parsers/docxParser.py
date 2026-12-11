@@ -1,6 +1,4 @@
 # Parser DOCX menjadi Markdown.
-import zipfile
-
 from docx import Document
 from docx.table import Table
 from docx.text.paragraph import Paragraph
@@ -23,7 +21,7 @@ def headingLevel(styleName: str) -> int | None:
 def parseDocx(path: str) -> extractedDocument:
     try:
         document = Document(path)
-    except (zipfile.BadZipFile, KeyError, ValueError) as error:
+    except Exception as error:
         raise runtimeError("parseFailed", f"this DOCX could not be opened: {error}")
     builder = markdownBuilder()
     firstHeading = None

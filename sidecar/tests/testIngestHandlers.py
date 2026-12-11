@@ -20,6 +20,8 @@ evalFixtures = Path(__file__).parents[2] / "eval" / "fixtures"
 
 # Adapter palsu yang mengembalikan jawaban berurutan dan mencatat panggilan.
 class fakeAdapter:
+    embeddingModel = "fake-embedding"
+
     # Menyimpan jawaban yang disiapkan.
     def __init__(self, answers: list):
         self.answers = list(answers)
@@ -99,6 +101,15 @@ def testCombineListsEveryPart():
     assert "Part 1: First half.\nTopics: A" in listing and "Part 2: Second half." in listing
 
 
+# Banyak bagian digabung per kelompok sehingga setiap prompt memuat paling banyak satu kelompok.
+def testManyPartsAreCombinedInBatches():
+    adapter = fakeAdapter([goodGuide] * 4)
+    parts = [{"summary": f"Part {index}.", "topics": ["T"]} for index in range(30)]
+    assert asyncio.run(guideCombine(adapter, parts, "en")) == goodGuide
+    listings = [call["messages"][1]["content"] for call in adapter.calls]
+    assert [listing.count("Topics:") for listing in listings] == [12, 12, 6, 3]
+
+
 # Ekstraksi mengembalikan Markdown dan chunk yang sesuai offset.
 def testExtractReturnsMarkdownAndChunksThatMatchOffsets(tmp_path):
     path = tmp_path / "notes.md"
@@ -153,7 +164,7 @@ def testEmbedMethodsUseDocumentAndQueryKinds():
         return state.adapter.calls, documents, query
 
     calls, documents, query = asyncio.run(run())
-    assert documents == {"vectors": [[2.0, 1.0], [3.0, 1.0]]}
+    assert documents == {"vectors": [[2.0, 1.0], [3.0, 1.0]], "model": "fake-embedding"}
     assert query == {"vector": [4.0, 1.0]}
     assert [call["kind"] for call in calls] == ["document", "query"]
 

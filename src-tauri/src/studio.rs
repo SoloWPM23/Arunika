@@ -244,7 +244,7 @@ mod tests {
                 slot.cancelled.store(true, Ordering::SeqCst);
                 return Err(stepError::new("cancelled", "request cancelled"));
             }
-            Ok(json!({"title": "Memory budgets", "contentMarkdown": "## Summary\nQ4 needs 8 GB [1]. Unknown [9].", "citedNumbers": [1, 9]}))
+            Ok(json!({"title": "Memory budgets", "contentMarkdown": "## Summary\nQ4 needs 8 GB [1]. Unknown [9]."}))
         }
     }
 

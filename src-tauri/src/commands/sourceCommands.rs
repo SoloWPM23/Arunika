@@ -248,6 +248,9 @@ pub async fn deleteSource(app: AppHandle, state: tauri::State<'_, appState>, sou
 pub async fn retrySource(app: AppHandle, state: tauri::State<'_, appState>, sourceId: String) -> Result<(), String> {
     let notebookId = withConnection(&state, |conn, _| {
         let source = sources::getSource(conn, &sourceId).map_err(toText)?.ok_or_else(|| "source not found".to_string())?;
+        if jobRepository::hasActiveJob(conn, &sourceId).map_err(toText)? {
+            return Ok(source.notebookId);
+        }
         let tx = conn.transaction().map_err(toText)?;
         if jobRepository::requeueFailedForSource(&tx, &sourceId).map_err(toText)?.is_none() {
             let jobId = uuid::Uuid::now_v7().to_string();

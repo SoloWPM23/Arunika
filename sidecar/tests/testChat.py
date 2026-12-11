@@ -6,7 +6,6 @@ import pytest
 from arunikaSidecar.chat import (
     answer,
     answerMessages,
-    citedNumbers,
     notFoundGate,
     suggest,
     systemPrompt,
@@ -99,7 +98,6 @@ def testStreamsReasoningAndContentThenCollectsCitations():
     assert result == {
         "content": "About 8 GB [1]. Faster [1, 2].",
         "notFound": False,
-        "citedNumbers": [1, 2],
     }
 
 
@@ -108,14 +106,14 @@ def testNotFoundIsNeverStreamedToTheUi():
     adapter = fakeAdapter(tokens=[("content", "NOT_"), ("content", "FOUND"), ("content", "\n")])
     result, sent = run(adapter, {"question": "Unrelated?", "passages": passages})
     assert sent == []
-    assert result == {"content": "", "notFound": True, "citedNumbers": []}
+    assert result == {"content": "", "notFound": True}
 
 
 # NOT_FOUND setelah teks lain tetap berarti not found.
 def testNotFoundAfterOtherTextStillMeansNotFound():
     adapter = fakeAdapter(tokens=[("content", "Something unrelated [1].\n\nNOT_FOUND")])
     result, _ = run(adapter, {"question": "Unrelated?", "passages": passages})
-    assert result == {"content": "", "notFound": True, "citedNumbers": []}
+    assert result == {"content": "", "notFound": True}
     adapter = fakeAdapter(tokens=[("content", "The flag NOT_FOUND_X is set [1].")])
     result, _ = run(adapter, {"question": "Flag?", "passages": passages})
     assert result["notFound"] is False
@@ -127,7 +125,6 @@ def testGateReleasesHeldTokensOnceTheAnswerDiverges():
     assert gate.push("NO") == ""
     assert gate.push("T sure [1]") == "NOT sure [1]"
     assert gate.push(" more") == " more"
-    assert citedNumbers("a [3] b [1][3] c [2, 4]") == [3, 1, 2, 4]
 
 
 # Saran pertanyaan mencoba ulang output yang tidak valid.

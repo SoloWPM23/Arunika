@@ -37,11 +37,12 @@ def registerIngestHandlers(server: rpcServer, state: runtimeState) -> None:
         requireParams(params, "path", "kind")
         return await asyncio.to_thread(extractAndChunk, params["path"], params["kind"])
 
-    # Handler embed.documents.
+    # Handler embed.documents yang juga mengembalikan model yang membuat vektornya.
     async def embedDocuments(params: dict, context) -> dict:
         requireParams(params, "texts")
-        vectors = await state.requireAdapter().embed(params["texts"], "document")
-        return {"vectors": vectors}
+        adapter = state.requireAdapter()
+        vectors = await adapter.embed(params["texts"], "document")
+        return {"vectors": vectors, "model": adapter.embeddingModel}
 
     # Handler embed.query.
     async def embedQuery(params: dict, context) -> dict:

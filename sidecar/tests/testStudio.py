@@ -56,7 +56,6 @@ def testReportSeparatesTheTitleAndCollectsCitations():
         "contentMarkdown": (
             "## Ringkasan eksekutif\nQ4_K_M needs about 8 GB [1]. Context grows [2, 1]."
         ),
-        "citedNumbers": [1, 2],
     }
     assert "[1] (Quantization.pdf)" in adapter.messages[1]["content"]
     assert "Topics: Q4_K_M" in adapter.messages[1]["content"]

@@ -145,41 +145,34 @@ fn keywordCoverage(conn: &Connection, notebookId: &str, question: &str, scope: r
     Ok(statement.query_row(params![quoted(&terms, " AND "), notebookId], |row| row.get::<_, i64>(0))? > 0)
 }
 
-/// Mencari chunk dengan KNN lalu menyaring ke sumber terpilih yang boleh dipakai.
+/// Mencari chunk dengan KNN yang dibatasi ke sumber terpilih yang boleh dipakai.
 fn vectorSearch(conn: &Connection, notebookId: &str, vector: &[f32], scope: retrievalScope) -> Result<Vec<(i64, f64)>, dbError> {
     if vectorTableDimension(conn)? != Some(vector.len()) {
         return Ok(Vec::new());
     }
-    let mut statement = conn.prepare(
-        "SELECT v.chunkId, v.distance FROM chunkVectors v
-         WHERE v.embedding MATCH ?1 AND k = ?2 AND v.notebookId = ?3",
-    )?;
-    let hits = statement
-        .query_map(params![vectorBlob(vector), candidatesPerList as i64, notebookId], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, f64>(1)?))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    let usable = usableChunks(conn, &hits.iter().map(|(id, _)| *id).collect::<Vec<_>>(), scope)?;
-    Ok(hits
-        .into_iter()
-        .filter(|(id, _)| usable.contains(id))
-        .map(|(id, distance)| (id, 1.0 - distance))
-        .collect())
-}
-
-/// Menyaring id chunk ke sumber terpilih sesuai cakupan.
-fn usableChunks(conn: &Connection, ids: &[i64], scope: retrievalScope) -> Result<Vec<i64>, dbError> {
-    if ids.is_empty() {
+    let sourceIds: Vec<String> = {
+        let mut statement = conn.prepare(&format!(
+            "SELECT s.id FROM sources s WHERE s.notebookId = ?1 AND s.isSelected = 1 AND {}",
+            scope.statusFilter()
+        ))?;
+        statement.query_map(params![notebookId], |row| row.get(0))?.collect::<Result<_, _>>()?
+    };
+    if sourceIds.is_empty() {
         return Ok(Vec::new());
     }
-    let placeholders = vec!["?"; ids.len()].join(", ");
+    let placeholders = vec!["?"; sourceIds.len()].join(", ");
     let mut statement = conn.prepare(&format!(
-        "SELECT c.id FROM chunks c JOIN sources s ON s.id = c.sourceId
-         WHERE c.id IN ({placeholders}) AND s.isSelected = 1 AND {}",
-        scope.statusFilter()
+        "SELECT v.chunkId, v.distance FROM chunkVectors v
+         WHERE v.embedding MATCH ? AND k = ? AND v.notebookId = ? AND v.sourceId IN ({placeholders})"
     ))?;
-    let usable = statement.query_map(params_from_iter(ids.iter()), |row| row.get(0))?.collect::<Result<Vec<i64>, _>>()?;
-    Ok(usable)
+    let blob = vectorBlob(vector);
+    let k = candidatesPerList as i64;
+    let mut values: Vec<&dyn rusqlite::ToSql> = vec![&blob, &k, &notebookId];
+    values.extend(sourceIds.iter().map(|id| id as &dyn rusqlite::ToSql));
+    let hits = statement
+        .query_map(params_from_iter(values), |row| Ok((row.get::<_, i64>(0)?, 1.0 - row.get::<_, f64>(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(hits)
 }
 
 /// Membaca teks dan judul sumber untuk id chunk sesuai urutan.
@@ -325,6 +318,28 @@ mod tests {
         assert!(result.isRelevant());
         let other = retrieve(&conn, "n1", "cache", Some(&[1.0, 0.0, 0.0])).unwrap();
         assert_eq!((other.passages.len(), other.bestSimilarity), (1, None));
+    }
+
+    /// Sumber terpilih tetap ditemukan walau chunk terdekat berasal dari sumber yang tidak dipilih.
+    #[test]
+    fn selectedSourceIsFoundBehindManyCloserUnselectedChunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = seeded(&dir);
+        ensureVectorTable(&conn, 2).unwrap();
+        let closer: Vec<(i64, Vec<f32>)> = (100..100 + candidatesPerList as i64 + 1).map(|id| (id, vec![1.0, 0.0])).collect();
+        for (id, _) in &closer {
+            conn.execute(
+                "INSERT INTO chunks (id, sourceId, notebookId, ordinal, text, charStart, charEnd, tokenCount)
+                 VALUES (?1, 's2', 'n1', ?1, 'unselected', 0, 1, 1)",
+                params![id],
+            )
+            .unwrap();
+        }
+        insertVectors(&conn, "n1", "s2", &closer).unwrap();
+        insertVectors(&conn, "n1", "s1", &[(1, vec![0.6, 0.8])]).unwrap();
+        let result = retrieve(&conn, "n1", "zzz", Some(&[1.0, 0.0])).unwrap();
+        assert_eq!(result.passages.iter().map(|p| p.chunkId).collect::<Vec<_>>(), [1]);
+        assert!((result.bestSimilarity.unwrap() - 0.6).abs() < 1e-6);
     }
 
     /// Kemiripan rendah tidak relevan.

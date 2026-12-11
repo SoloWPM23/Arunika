@@ -155,9 +155,10 @@ impl ingestBackend for sidecarSupervisor {
         decode(self.request("source.extract", params).await.map_err(toStepError)?, None)
     }
 
-    /// Meminta embed.documents ke sidecar.
-    async fn embedDocuments(&self, texts: Vec<String>) -> Result<Vec<Vec<f32>>, stepError> {
-        decode(self.request("embed.documents", json!({"texts": texts})).await.map_err(toStepError)?, Some("vectors"))
+    /// Meminta embed.documents ke sidecar beserta nama model yang membuat vektornya.
+    async fn embedDocuments(&self, texts: Vec<String>) -> Result<(Vec<Vec<f32>>, String), stepError> {
+        let reply = self.request("embed.documents", json!({"texts": texts})).await.map_err(toStepError)?;
+        Ok((decode(reply.clone(), Some("vectors"))?, decode(reply, Some("model"))?))
     }
 
     /// Meminta source.guidePart ke sidecar.
@@ -258,6 +259,7 @@ mod tests {
     async fn missingEmbeddingModelFailsClearly() {
         let dir = tempfile::tempdir().unwrap();
         let data = setup(&dir);
+        lockData(&data, |conn| Ok(conn.execute("DELETE FROM settings WHERE key = 'model.embedding'", [])?)).unwrap();
         let error = readSettings(&data).err().unwrap();
         assert_eq!(error.kind, "runtimeUnavailable");
     }

@@ -398,7 +398,7 @@ mod tests {
         let data = seeded(&dir, true);
         let backend = fakeBackend {
             tokens: vec![("reasoning", "Think."), ("content", "Four bits [1].")],
-            answer: Ok(json!({"content": "Four bits [1]. Extra [5].", "notFound": false, "citedNumbers": [1, 5]})),
+            answer: Ok(json!({"content": "Four bits [1]. Extra [5].", "notFound": false})),
             calls: RefCell::default(),
         };
         let (message, events) = run(&data, &backend, "How many bits for quantized weights?", "a");

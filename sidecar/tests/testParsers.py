@@ -161,6 +161,22 @@ def testTextAndMarkdown(tmp_path):
     assert document.markdown == "# Title\n\nSome *text*.\n\n- a\n- b"
 
 
+# Teks Unicode 16-bit dengan BOM terbaca utuh.
+def testUtf16TextIsDecoded(tmp_path):
+    text = tmp_path / "unicode.txt"
+    text.write_bytes("Halo dunia.\r\n\r\nParagraf kedua.".encode("utf-16"))
+    assert extractDocument(str(text), "txt").markdown == "Halo dunia.\n\nParagraf kedua."
+
+
+# File yang bukan DOCX gagal di-parse dengan jenis parseFailed.
+def testFileThatIsNotADocxFailsToParse(tmp_path):
+    path = tmp_path / "old.docx"
+    path.write_bytes(b"not a zip archive")
+    with pytest.raises(rpcError) as raised:
+        extractDocument(str(path), "docx")
+    assert raised.value.kind == "parseFailed"
+
+
 # Sumber kosong ditolak.
 def testEmptySourceIsUnsupported(tmp_path):
     path = tmp_path / "empty.txt"

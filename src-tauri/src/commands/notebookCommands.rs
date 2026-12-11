@@ -96,13 +96,12 @@ pub async fn deleteNotebook(state: tauri::State<'_, appState>, id: String) -> Re
 /// Menghitung jumlah notebook, sumber, dan ukuran folder data.
 #[tauri::command]
 pub async fn getLibraryStats(state: tauri::State<'_, appState>) -> Result<libraryStats, String> {
-    withConnection(&state, |conn, dataDir| {
-        Ok(libraryStats {
-            notebookCount: conn
-                .query_row("SELECT count(*) FROM notebooks", [], |row| row.get(0))
-                .map_err(toText)?,
-            sourceCount: repository::totalSourceCount(conn).map_err(toText)?,
-            dataBytes: storage::dataDirSize(dataDir).map_err(toText)?,
-        })
-    })
+    let (notebookCount, sourceCount, dataDir) = withConnection(&state, |conn, dataDir| {
+        Ok((
+            conn.query_row("SELECT count(*) FROM notebooks", [], |row| row.get(0)).map_err(toText)?,
+            repository::totalSourceCount(conn).map_err(toText)?,
+            dataDir.to_path_buf(),
+        ))
+    })?;
+    Ok(libraryStats { notebookCount, sourceCount, dataBytes: storage::dataDirSize(&dataDir).map_err(toText)? })
 }

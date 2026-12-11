@@ -124,12 +124,13 @@ pub fn fail(conn: &Connection, jobId: &str, kind: &str, message: &str, now: i64)
     Ok(failureOutcome::failed)
 }
 
-/// Membatalkan job yang masih queued atau running.
-pub fn cancel(conn: &Connection, jobId: &str, now: i64) -> Result<bool, dbError> {
-    Ok(conn.execute(
-        "UPDATE jobs SET status = 'cancelled', finishedAt = ?2 WHERE id = ?1 AND status IN ('queued', 'running')",
-        params![jobId, now],
-    )? > 0)
+/// Memeriksa apakah sumber masih punya job queued atau running.
+pub fn hasActiveJob(conn: &Connection, sourceId: &str) -> Result<bool, dbError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM jobs WHERE sourceId = ?1 AND status IN ('queued', 'running'))",
+        params![sourceId],
+        |row| row.get(0),
+    )?)
 }
 
 /// Mengantrikan ulang job gagal terakhir milik sumber dengan percobaan baru.
@@ -232,6 +233,19 @@ mod tests {
         recoverOnStartup(&conn, keepFinishedMs + 5_000).unwrap();
         assert_eq!(status(&conn, "old").unwrap(), None);
         assert_eq!(status(&conn, "recent").unwrap().as_deref(), Some("succeeded"));
-        assert!(!cancel(&conn, "recent", 1).unwrap());
+    }
+
+    /// Hanya job queued atau running yang dihitung aktif.
+    #[test]
+    fn onlyQueuedOrRunningJobsAreActive() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = migratedConnection(&dir);
+        enqueue(&conn, "j1", "ingestSource", Some("n1"), Some("s1"), priorityIngest, 1).unwrap();
+        assert!(hasActiveJob(&conn, "s1").unwrap());
+        claimNext(&conn, 2).unwrap();
+        assert!(hasActiveJob(&conn, "s1").unwrap());
+        succeed(&conn, "j1", 3).unwrap();
+        assert!(!hasActiveJob(&conn, "s1").unwrap());
+        assert!(!hasActiveJob(&conn, "s2").unwrap());
     }
 }

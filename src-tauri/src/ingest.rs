@@ -2,6 +2,7 @@
 use crate::aiGate::aiGate;
 use crate::db::dbError;
 use crate::db::jobRepository::{self, job};
+use crate::db::runtimeSettings::getRuntimeSettings;
 use crate::db::settingsRepository::setSetting;
 use crate::db::sourceRepository::{self as sources, extractedChunk};
 use crate::db::vectorTable::{ensureVectorTable, insertVectors, vectorTableDimension};
@@ -67,8 +68,8 @@ pub struct guide {
 pub trait ingestBackend: Send + Sync {
     /// Mengekstrak dan memecah file sumber.
     fn extract(&self, path: &Path, kind: &str) -> impl Future<Output = Result<extraction, stepError>> + Send;
-    /// Membuat embedding dokumen.
-    fn embedDocuments(&self, texts: Vec<String>) -> impl Future<Output = Result<Vec<Vec<f32>>, stepError>> + Send;
+    /// Membuat embedding dokumen dan mengembalikan nama model yang membuatnya.
+    fn embedDocuments(&self, texts: Vec<String>) -> impl Future<Output = Result<(Vec<Vec<f32>>, String), stepError>> + Send;
     /// Membuat guide untuk satu bagian atau seluruh sumber.
     fn guidePart(
         &self,
@@ -205,7 +206,7 @@ pub async fn runStep<B: ingestBackend>(
                 state
             } else {
                 let texts = batch.iter().map(|chunk| chunk.text.clone()).collect();
-                let vectors = {
+                let (vectors, model) = {
                     let _permit = gate.acquireJob().await;
                     backend.embedDocuments(texts).await?
                 };
@@ -217,8 +218,14 @@ pub async fn runStep<B: ingestBackend>(
                 let state = json!({"step": "embed", "nextOrdinal": lastOrdinal + 1});
                 let done = (lastOrdinal + 1) as f64 / total.max(1) as f64;
                 let progress = if isReindex { done } else { 0.1 + 0.5 * done };
-                withData(data, |conn, _| {
+                let gone = withData(data, |conn, _| {
                     let tx = conn.transaction()?;
+                    if sources::storedFileOf(&tx, &sourceId)?.is_none() {
+                        return Ok(true);
+                    }
+                    if getRuntimeSettings(&tx)?.embeddingModel.as_deref() != Some(model.as_str()) {
+                        return Err(stepError::new("runtimeUnavailable", format!("the embedding model changed while {model} was embedding this batch")));
+                    }
                     match vectorTableDimension(&tx)? {
                         None => {
                             ensureVectorTable(&tx, dimension)?;
@@ -236,8 +243,11 @@ pub async fn runStep<B: ingestBackend>(
                     insertVectors(&tx, &notebookId, &sourceId, &pairs)?;
                     jobRepository::saveStep(&tx, &job.id, &state, progress, "embedding")?;
                     tx.commit()?;
-                    Ok(())
+                    Ok(false)
                 })?;
+                if gone {
+                    return Ok(stepResult::sourceGone);
+                }
                 state
             }
         }
@@ -309,6 +319,7 @@ pub mod tests {
         pub guideCalls: Mutex<Vec<String>>,
         pub failEmbedAt: Option<usize>,
         pub chunkCount: usize,
+        pub duringEmbed: Option<Box<dyn Fn() + Send + Sync>>,
     }
 
     impl ingestBackend for fakeBackend {
@@ -330,13 +341,16 @@ pub mod tests {
             Ok(extraction { markdown: text, pageCount: None, pageMap: None, chunks })
         }
 
-        /// Mengembalikan vektor tiruan atau kegagalan yang disiapkan.
-        async fn embedDocuments(&self, texts: Vec<String>) -> Result<Vec<Vec<f32>>, stepError> {
+        /// Mengembalikan vektor tiruan dari model nomic atau kegagalan yang disiapkan.
+        async fn embedDocuments(&self, texts: Vec<String>) -> Result<(Vec<Vec<f32>>, String), stepError> {
             let call = self.embedCalls.fetch_add(1, Ordering::SeqCst);
             if self.failEmbedAt == Some(call) {
                 return Err(stepError::new("runtimeUnavailable", "LM Studio is not reachable"));
             }
-            Ok(texts.iter().map(|text| vec![text.len() as f32, 1.0, 0.5]).collect())
+            if let Some(hook) = &self.duringEmbed {
+                hook();
+            }
+            Ok((texts.iter().map(|text| vec![text.len() as f32, 1.0, 0.5]).collect(), "nomic".into()))
         }
 
         /// Mengembalikan guide tiruan.
@@ -364,10 +378,11 @@ pub mod tests {
         }
     }
 
-    /// Membuat folder data dengan satu notebook dan satu sumber teks yang sudah diantrikan.
+    /// Membuat folder data dengan embedding model nomic, satu notebook, dan satu sumber teks yang sudah diantrikan.
     pub fn setup(dir: &tempfile::TempDir) -> dataSlot {
         let opened = openDataDir(dir.path()).unwrap();
         let conn = &opened.connection;
+        setSetting(conn, "model.embedding", &json!("nomic"), 0).unwrap();
         conn.execute("INSERT INTO notebooks (id, title, outputLanguage, createdAt, updatedAt) VALUES ('n1', 'One', 'id', 0, 0)", [])
             .unwrap();
         let stored = sourcesDir(dir.path(), "n1").unwrap();
@@ -541,6 +556,48 @@ pub mod tests {
         let vectors: i64 =
             withData(&data, |conn, _| Ok(conn.query_row("SELECT count(*) FROM chunkVectors", [], |r| r.get(0))?)).unwrap();
         assert_eq!(vectors, 2);
+    }
+
+    /// Menjalankan SQL lewat koneksi kedua ke database folder data.
+    fn executeElsewhere(dir: &Path, sql: &'static str) -> Box<dyn Fn() + Send + Sync> {
+        let path = dir.join("arunika.db");
+        Box::new(move || crate::db::connection::openDatabase(&path).unwrap().execute_batch(sql).unwrap())
+    }
+
+    /// Batch dari model yang berbeda dengan model tersimpan dibuang dan tidak membuat tabel vektor.
+    #[tokio::test]
+    async fn batchFinishedAfterAModelChangeIsDiscarded() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = setup(&dir);
+        let backend = fakeBackend {
+            chunkCount: 2,
+            duringEmbed: Some(executeElsewhere(dir.path(), "UPDATE settings SET value = '\"other\"' WHERE key = 'model.embedding'")),
+            ..Default::default()
+        };
+        let gate = aiGate::new(1);
+        let mut job = claim(&data);
+        runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await.unwrap();
+        let error = runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await.unwrap_err();
+        assert_eq!(error.kind, "runtimeUnavailable");
+        assert_eq!(job.stepState, json!({"step": "embed", "nextOrdinal": 0}));
+        assert_eq!(withData(&data, |conn, _| Ok(vectorTableDimension(conn)?)).unwrap(), None);
+    }
+
+    /// Sumber yang dihapus selama embedding tidak meninggalkan vektor.
+    #[tokio::test]
+    async fn sourceDeletedDuringEmbeddingLeavesNoVectors() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = setup(&dir);
+        let backend = fakeBackend {
+            chunkCount: 2,
+            duringEmbed: Some(executeElsewhere(dir.path(), "DELETE FROM sources WHERE id = 's1'")),
+            ..Default::default()
+        };
+        let gate = aiGate::new(1);
+        let mut job = claim(&data);
+        runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await.unwrap();
+        assert_eq!(runStep(&data, &gate, &backend, &mut job, &settings(8192), 3).await, Ok(stepResult::sourceGone));
+        assert_eq!(withData(&data, |conn, _| Ok(vectorTableDimension(conn)?)).unwrap(), None);
     }
 
     /// Sumber yang dihapus menghentikan job.

@@ -19,6 +19,8 @@ def runtimeError(kind: str, message: str) -> rpcError:
 
 # Antarmuka yang harus dipenuhi adapter runtime.
 class runtimeAdapter(Protocol):
+    embeddingModel: str
+
     # Mengambil daftar model.
     async def listModels(self) -> list[dict]: ...
 
