@@ -67,12 +67,14 @@ pub async fn processJob<B: ingestBackend + studioBackend>(
             }
         };
         match result {
+            Ok(stepResult::next) if crate::appShutdown::isShuttingDown() => break jobOutcome::gone,
             Ok(stepResult::next) => notify(&job),
             Ok(stepResult::done) => {
                 lockData(data, |conn| jobRepository::succeed(conn, &job.id, now()));
                 break jobOutcome::succeeded;
             }
             Ok(stepResult::sourceGone) => break jobOutcome::gone,
+            Err(_) if crate::appShutdown::isShuttingDown() => break jobOutcome::gone,
             Err(error) => {
                 let outcome = lockData(data, |conn| {
                     let outcome = jobRepository::fail(conn, &job.id, &error.kind, &error.message, now())?;
@@ -111,6 +113,9 @@ pub async fn runWorker<B: ingestBackend + studioBackend>(
 ) {
     let mut recovered = false;
     loop {
+        if crate::appShutdown::isShuttingDown() {
+            return;
+        }
         if !recovered {
             recovered = lockData(data, |conn| jobRepository::recoverOnStartup(conn, now())).is_some();
         }

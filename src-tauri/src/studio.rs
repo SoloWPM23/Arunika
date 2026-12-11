@@ -48,6 +48,14 @@ fn withData<T>(data: &dataSlot, work: impl FnOnce(&mut rusqlite::Connection) -> 
     work(&mut opened.connection)
 }
 
+/// Membatalkan pembuatan output yang sedang berjalan, apa pun output-nya.
+pub async fn cancelCurrent() {
+    let slot = lockOrRecover(&activeGeneration).as_ref().map(|(_, slot)| slot.clone());
+    if let Some(slot) = slot {
+        slot.cancel().await;
+    }
+}
+
 /// Menyusun topik pencarian: fokus, topik guide, lalu judul sumber tanpa guide.
 pub fn searchQueries(focus: &str, sources: &outputs::studioSources) -> Vec<String> {
     let mut queries: Vec<String> = Vec::new();

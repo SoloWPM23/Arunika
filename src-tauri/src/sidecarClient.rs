@@ -109,9 +109,14 @@ impl sidecarClient {
         }
         #[cfg(windows)]
         {
-            command.creation_flags(0x0800_0000);
+            command.creation_flags(createNoWindow | createSuspended);
         }
         let mut child = command.spawn()?;
+        #[cfg(windows)]
+        if let Err(error) = processJob::adoptSuspended(&child) {
+            let _ = child.kill().await;
+            return Err(error);
+        }
         let stdin = child.stdin.take().ok_or_else(|| sidecarError::protocol("no stdin".into()))?;
         let stdout = child.stdout.take().ok_or_else(|| sidecarError::protocol("no stdout".into()))?;
         let stderr = child.stderr.take().ok_or_else(|| sidecarError::protocol("no stderr".into()))?;
@@ -201,6 +206,96 @@ impl sidecarClient {
     /// Mematikan proses sidecar.
     pub async fn kill(&self) -> Result<(), sidecarError> {
         self.child.lock().await.kill().await?;
+        Ok(())
+    }
+}
+
+/// Flag CreateProcess agar sidecar tidak membuka jendela konsol.
+#[cfg(windows)]
+const createNoWindow: u32 = 0x0800_0000;
+/// Flag CreateProcess agar sidecar dibuat suspended sampai masuk Job Object.
+#[cfg(windows)]
+const createSuspended: u32 = 0x0000_0004;
+
+#[cfg(windows)]
+mod processJob {
+    use super::sidecarError;
+    use crate::logging::appEvent;
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+    use tokio::process::Child;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
+    use windows::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation, SetInformationJobObject,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+    use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+
+    /// Handle Job Object yang dibuka selama Arunika hidup.
+    struct jobHandle(HANDLE);
+
+    unsafe impl Send for jobHandle {}
+    unsafe impl Sync for jobHandle {}
+
+    /// Job Object bersama untuk semua proses sidecar.
+    static sidecarJob: OnceLock<Option<jobHandle>> = OnceLock::new();
+
+    /// Membuat Job Object yang mematikan semua prosesnya saat handle terakhir tertutup.
+    fn createKillOnCloseJob() -> Option<jobHandle> {
+        unsafe {
+            let job = CreateJobObjectW(None, PCWSTR::null()).ok()?;
+            let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+            if SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info as *const _ as *const c_void, size).is_err() {
+                let _ = CloseHandle(job);
+                return None;
+            }
+            Some(jobHandle(job))
+        }
+    }
+
+    /// Melanjutkan semua thread milik proses yang dibuat suspended; mengembalikan jumlah thread yang dilanjutkan.
+    fn resumeThreads(processId: u32) -> usize {
+        let mut resumed = 0;
+        unsafe {
+            let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) else { return 0 };
+            let mut entry = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
+            let mut found = Thread32First(snapshot, &mut entry).is_ok();
+            while found {
+                if entry.th32OwnerProcessID == processId {
+                    if let Ok(thread) = OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID) {
+                        if ResumeThread(thread) != u32::MAX {
+                            resumed += 1;
+                        }
+                        let _ = CloseHandle(thread);
+                    }
+                }
+                found = Thread32Next(snapshot, &mut entry).is_ok();
+            }
+            let _ = CloseHandle(snapshot);
+        }
+        resumed
+    }
+
+    /// Memasukkan proses sidecar yang masih suspended ke Job Object lalu melanjutkannya, agar proses anaknya ikut di job.
+    pub fn adoptSuspended(child: &Child) -> Result<(), sidecarError> {
+        let (Some(handle), Some(processId)) = (child.raw_handle(), child.id()) else {
+            return Err(sidecarError::protocol("the sidecar process has no handle".into()));
+        };
+        match sidecarJob.get_or_init(createKillOnCloseJob) {
+            Some(job) => {
+                if let Err(error) = unsafe { AssignProcessToJobObject(job.0, HANDLE(handle as *mut c_void)) } {
+                    appEvent(&format!("sidecar could not join the process job: {error}"));
+                }
+            }
+            None => appEvent("the sidecar process job could not be created"),
+        }
+        if resumeThreads(processId) == 0 {
+            return Err(sidecarError::protocol("the sidecar process could not be resumed".into()));
+        }
         Ok(())
     }
 }

@@ -423,5 +423,15 @@
     "deleteTitle": "Hapus catatan?",
     "deleteBody": "\"{{title}}\" akan dihapus. Sumber yang dibuat dari catatan ini tetap ada di Sumber.",
     "open": "Buka catatan {{title}}"
+  },
+  "shutdown": {
+    "title": "Menutup Arunika",
+    "step": {
+      "stoppingWork": "Menghentikan pekerjaan yang berjalan",
+      "releasingModels": "Melepas model di LM Studio",
+      "stoppingSidecar": "Menghentikan layanan latar",
+      "closingData": "Menyimpan data",
+      "done": "Menutup"
+    }
   }
 }

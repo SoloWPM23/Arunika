@@ -119,6 +119,8 @@ export type startupProgress = {
   finished: boolean;
   issue: runtimeIssue | null;
 };
+// Langkah penutupan aplikasi yang ditampilkan overlay.
+export type shutdownStep = "stoppingWork" | "releasingModels" | "stoppingSidecar" | "closingData" | "done";
 export type runtimeControl = { availability: controlAvailability; enabled: boolean; issue: runtimeIssue | null };
 
 // Sitasi beserta lokasi passage-nya jika sumber masih ada.
@@ -262,6 +264,8 @@ export const tauriApi = {
   setRuntimeAutoManage: (enabled: boolean) => invoke<runtimeControl>("setRuntimeAutoManage", { enabled }),
   dismissRuntimeIssue: () => invoke<void>("dismissRuntimeIssue"),
   showCurrentWindow: () => getCurrentWindow().show(),
+  onShutdownProgress: (handler: (step: shutdownStep) => void): Promise<UnlistenFn> =>
+    listen<shutdownStep>("shutdownProgress", (event) => handler(event.payload)),
   onStartupProgress: (handler: (progress: startupProgress) => void): Promise<UnlistenFn> =>
     listen<startupProgress>("startupProgress", (event) => handler(event.payload)),
   onRuntimeModelsChanged: (handler: () => void): Promise<UnlistenFn> => listen("runtimeModelsChanged", () => handler()),

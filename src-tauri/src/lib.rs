@@ -2,6 +2,7 @@
 #![allow(non_snake_case, non_camel_case_types, non_upper_case_globals)]
 
 pub mod aiGate;
+pub mod appShutdown;
 pub mod appConfig;
 pub mod chat;
 pub mod clock;
@@ -28,7 +29,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use tauri::{Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 /// State bersama aplikasi yang dipakai semua command.
@@ -144,6 +145,8 @@ async fn configureDataDir(
     let opened = storage::configureDataDir(&configRoot, Path::new(&dataDir))
         .map_err(|error| error.to_string())?;
     *lockOrRecover(&state.sidecarLogPath) = Some(sidecarLogPathFor(&opened.dataDir));
+    logging::openAppLog(&opened.dataDir);
+    logging::appEvent(&format!("data folder configured at {}", opened.dataDir.display()));
     *lockOrRecover(&state.data) = Some(opened);
     state.jobWake.notify_one();
     *lockOrRecover(&state.lastError) = None;
@@ -159,6 +162,90 @@ async fn checkOneDrive(dataDir: String) -> Result<bool, String> {
 /// Menutup koneksi database agar WAL di-checkpoint.
 fn closeDataDir(state: &appState) {
     drop(lockOrRecover(&state.data).take());
+}
+
+/// Langkah penutupan yang memakai state aplikasi.
+struct appShutdownOps {
+    app: AppHandle,
+}
+
+impl appShutdown::shutdownOps for appShutdownOps {
+    /// Membatalkan semua jawaban chat dan pembuatan output Studio yang sedang berjalan.
+    async fn stopWork(&self) {
+        let state = self.app.state::<appState>();
+        let slots: Vec<Arc<chat::cancelSlot>> = lockOrRecover(&state.activeAnswers).values().cloned().collect();
+        for slot in slots {
+            slot.cancel().await;
+        }
+        studio::cancelCurrent().await;
+    }
+
+    /// Melepas model yang dikelola Arunika.
+    async fn releaseModels(&self) {
+        commands::runtimeControlCommands::releaseManagedModels(&self.app.state::<appState>()).await;
+    }
+
+    /// Mematikan sidecar.
+    async fn stopSidecar(&self) {
+        self.app.state::<appState>().supervisor.shutdown().await;
+    }
+
+    /// Menutup database di thread terpisah agar kunci yang macet tidak menahan penutupan.
+    async fn closeData(&self) {
+        let app = self.app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || closeDataDir(&app.state::<appState>())).await;
+    }
+
+    /// Mengirim langkah penutupan ke UI.
+    fn report(&self, step: appShutdown::shutdownStep) {
+        let _ = self.app.emit("shutdownProgress", step);
+    }
+}
+
+/// Memulai penutupan sekali: watchdog, langkah penutupan di latar, lalu keluar.
+fn beginShutdown(app: &AppHandle) {
+    if !appShutdown::markStarted() {
+        return;
+    }
+    logging::appEvent("shutdown started");
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    appShutdown::startWatchdog(appShutdown::shutdownDeadline, done.clone(), || {
+        logging::appEvent("shutdown deadline reached; forcing exit");
+        std::process::exit(1);
+    });
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let ops = appShutdownOps { app: app.clone() };
+        appShutdown::runShutdown(&ops, &appShutdown::stepTimeouts::default()).await;
+        done.store(true, std::sync::atomic::Ordering::SeqCst);
+        appShutdown::markFinished();
+        app.exit(0);
+    });
+}
+
+/// Memfokuskan jendela utama saat Arunika dibuka lagi.
+fn focusMainWindow(app: &AppHandle) {
+    logging::appEvent("second launch redirected to the running window");
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.unminimize();
+        let _ = main.show();
+        let _ = main.set_focus();
+    }
+}
+
+/// Membuka folder data dan log siklus hidup di instance utama, setelah plugin single-instance menyaring peluncuran kedua.
+fn openDataDirOnStartup(state: &appState) {
+    let (data, lastError) = openConfiguredDataDir(state.configRoot.as_deref());
+    if let Some(opened) = &data {
+        logging::openAppLog(&opened.dataDir);
+        *lockOrRecover(&state.sidecarLogPath) = Some(sidecarLogPathFor(&opened.dataDir));
+    }
+    logging::appEvent(&format!("Arunika {} started", env!("CARGO_PKG_VERSION")));
+    if let Some(error) = &lastError {
+        logging::appEvent(&format!("data folder could not be opened: {error}"));
+    }
+    *lockOrRecover(&state.data) = data;
+    *lockOrRecover(&state.lastError) = lastError;
 }
 
 /// Membuka folder data dari config.json dan mengembalikan error-nya untuk UI.
@@ -179,10 +266,9 @@ fn openConfiguredDataDir(configRoot: Option<&Path>) -> (Option<storage::openedDa
 /// Menjalankan aplikasi: state, task latar, command, dan langkah penutupan.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let configRoot = appConfig::systemConfigRoot();
-    let (data, lastError) = openConfiguredDataDir(configRoot.as_deref());
-    let sidecarLogPath = Arc::new(Mutex::new(data.as_ref().map(|opened| sidecarLogPathFor(&opened.dataDir))));
+    let sidecarLogPath = Arc::new(Mutex::new(None));
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focusMainWindow(app)))
         .plugin(tauri_plugin_dialog::init())
         .manage(appState {
             supervisor: Arc::new(sidecarSupervisor::sidecarSupervisor::new(
@@ -192,14 +278,15 @@ pub fn run() {
             sidecarLogPath,
             gate: aiGate::aiGate::new(1),
             jobWake: Arc::new(Notify::new()),
-            configRoot,
-            data: Mutex::new(data),
-            lastError: Mutex::new(lastError),
+            configRoot: appConfig::systemConfigRoot(),
+            data: Mutex::new(None),
+            lastError: Mutex::new(None),
             vramBytes: gpuProbe::largestDedicatedVram(),
             control: Mutex::new(Default::default()),
             activeAnswers: Mutex::new(Default::default()),
         })
         .setup(|app| {
+            openDataDirOnStartup(&app.state::<appState>());
             tauri::async_runtime::spawn(commands::runtimeControlCommands::runStartupFlow(app.handle().clone()));
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -300,13 +387,31 @@ pub fn run() {
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                let state = app.state::<appState>();
-                commands::runtimeControlCommands::releaseOnExit(&state);
-                tauri::async_runtime::block_on(state.supervisor.shutdown());
-                closeDataDir(&state);
+        .run(|app, event| match event {
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { api, .. }, .. } => {
+                logging::appEvent(&format!("window {label} close requested"));
+                if label == "main" && !appShutdown::isFinished() {
+                    api.prevent_close();
+                    beginShutdown(app);
+                }
             }
+            tauri::RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } => {
+                logging::appEvent(&format!("window {label} destroyed"));
+            }
+            tauri::RunEvent::ExitRequested { api, code, .. } => {
+                logging::appEvent(&format!("exit requested with code {code:?}"));
+                if !appShutdown::isFinished() {
+                    api.prevent_exit();
+                    beginShutdown(app);
+                }
+            }
+            tauri::RunEvent::Exit => {
+                logging::appEvent("event loop exited");
+                if !appShutdown::isFinished() {
+                    closeDataDir(&app.state::<appState>());
+                }
+            }
+            _ => {}
         });
 }
 

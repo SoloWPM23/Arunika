@@ -432,5 +432,15 @@
     "deleteTitle": "Delete note?",
     "deleteBody": "\"{{title}}\" will be deleted. A source made from this note stays in Sources.",
     "open": "Open note {{title}}"
+  },
+  "shutdown": {
+    "title": "Closing Arunika",
+    "step": {
+      "stoppingWork": "Stopping running work",
+      "releasingModels": "Releasing models in LM Studio",
+      "stoppingSidecar": "Stopping the background service",
+      "closingData": "Saving your data",
+      "done": "Closing"
+    }
   }
 }

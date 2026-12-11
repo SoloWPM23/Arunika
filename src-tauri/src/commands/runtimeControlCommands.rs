@@ -3,6 +3,7 @@ use crate::clock::nowMillis;
 use crate::db::runtimeSettings::{self as settingsStore, runtimeSettings};
 use crate::runtimeControl::{self, controlAvailability};
 use crate::runtimeLifecycle::{self, lmStudioIo, managedModels, startupIssue, startupProgress};
+use crate::logging::appEvent;
 use crate::{appState, lockOrRecover, withConnection};
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -89,6 +90,12 @@ fn controlInfo(state: &appState) -> runtimeControlInfo {
 
 /// Menyimpan dan mengirim progres startup.
 fn report(app: &AppHandle, progress: startupProgress) {
+    appEvent(&format!(
+        "startup {:?}{}{}",
+        progress.step,
+        progress.modelName.as_deref().map(|name| format!(" {name}")).unwrap_or_default(),
+        progress.issue.as_ref().map(|issue| format!(" failed: {}", issue.detail)).unwrap_or_default()
+    ));
     lockOrRecover(&app.state::<appState>().control).progress = progress.clone();
     let _ = app.emit("startupProgress", progress);
 }
@@ -164,17 +171,18 @@ pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, 
     });
 }
 
-/// Melepas model dan mematikan server saat keluar, dengan batas waktu 10 detik.
-pub(crate) fn releaseOnExit(state: &appState) {
-    let (Some(target), Some(io)) = (currentTarget(state), lmsIo()) else { return };
+/// Melepas model dan mematikan server jika Arunika yang menyalakannya, setelah operasi LM Studio lain selesai.
+pub(crate) async fn releaseManagedModels(state: &appState) {
+    let (Some(target), Some(io)) = (currentTarget(state), lmsIo()) else {
+        appEvent("models are not managed by Arunika; nothing to release");
+        return;
+    };
     let startedServer = lockOrRecover(&state.control).startedServer;
-    tauri::async_runtime::block_on(async {
-        let release = async {
-            let _serial = runtimeOperations.lock().await;
-            runtimeLifecycle::releaseOnExit(&io, &target, startedServer).await
-        };
-        let _ = tokio::time::timeout(Duration::from_secs(10), release).await;
-    });
+    let _serial = runtimeOperations.lock().await;
+    let errors = runtimeLifecycle::releaseOnExit(&io, &target, startedServer).await;
+    for error in errors {
+        appEvent(&format!("releasing models failed: {error}"));
+    }
 }
 
 /// Mengambil progres startup.

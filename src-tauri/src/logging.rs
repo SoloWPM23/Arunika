@@ -3,7 +3,7 @@ use crate::clock::nowMillis;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// Ukuran maksimum file log sebelum dirotasi.
 pub const defaultMaxBytes: u64 = 5 * 1024 * 1024;
@@ -47,6 +47,31 @@ impl logFile {
             *guard = Some(openAppend(&self.path)?);
         }
         guard.as_mut().expect("log file is open").write_all(entry.as_bytes())
+    }
+}
+
+/// Log siklus hidup aplikasi; kosong sampai folder data terbuka.
+static appLog: Mutex<Option<Arc<logFile>>> = Mutex::new(None);
+
+/// Path log siklus hidup di folder data.
+pub fn appLogPath(dataDir: &Path) -> PathBuf {
+    dataDir.join("logs").join("app.log")
+}
+
+/// Mengaktifkan log siklus hidup di folder data.
+pub fn openAppLog(dataDir: &Path) {
+    let opened = logFile::open(&appLogPath(dataDir), defaultMaxBytes).ok().map(Arc::new);
+    *appLog.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = opened;
+}
+
+/// Menulis satu peristiwa siklus hidup ke app.log, juga ke stderr di build debug.
+pub fn appEvent(message: &str) {
+    if cfg!(debug_assertions) {
+        eprintln!("[app] {message}");
+    }
+    let log = appLog.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
+    if let Some(log) = log {
+        let _ = log.writeLine(message);
     }
 }
 

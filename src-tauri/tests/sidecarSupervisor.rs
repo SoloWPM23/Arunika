@@ -31,7 +31,12 @@ fn harnessLauncher(launches: Arc<AtomicU32>) -> launcher {
 
 /// Jeda restart dan ping yang singkat untuk tes.
 fn fastTiming() -> supervisorTiming {
-    supervisorTiming { restartDelays: vec![Duration::from_millis(50)], pingTimeout: Duration::from_millis(500) }
+    supervisorTiming {
+        restartDelays: vec![Duration::from_millis(50)],
+        pingTimeout: Duration::from_millis(500),
+        launchTimeout: Duration::from_secs(30),
+        shutdownWait: Duration::from_secs(5),
+    }
 }
 
 /// Sidecar dijalankan ulang setelah crash dan konfigurasi dikirim ulang.

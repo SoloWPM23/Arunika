@@ -1,4 +1,5 @@
 //! Supervisor sidecar: menjalankan, menjalankan ulang, ping, dan mematikan proses sidecar.
+use crate::logging::appEvent;
 use crate::sidecarClient::{sidecarClient, sidecarError};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -6,7 +7,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 
 /// Future yang menghasilkan klien sidecar baru.
@@ -27,18 +28,22 @@ pub enum sidecarHealth {
     failed,
 }
 
-/// Jeda restart dan batas waktu ping.
+/// Jeda restart, batas waktu ping, batas waktu peluncuran, dan batas tunggu saat shutdown.
 pub struct supervisorTiming {
     pub restartDelays: Vec<Duration>,
     pub pingTimeout: Duration,
+    pub launchTimeout: Duration,
+    pub shutdownWait: Duration,
 }
 
 impl Default for supervisorTiming {
-    /// Jeda restart 1, 2, dan 4 detik serta batas ping 10 detik.
+    /// Jeda restart 1, 2, dan 4 detik, batas ping 10 detik, peluncuran 30 detik, dan tunggu shutdown 5 detik.
     fn default() -> Self {
         Self {
             restartDelays: vec![Duration::from_secs(1), Duration::from_secs(2), Duration::from_secs(4)],
             pingTimeout: Duration::from_secs(10),
+            launchTimeout: Duration::from_secs(30),
+            shutdownWait: Duration::from_secs(5),
         }
     }
 }
@@ -51,6 +56,7 @@ pub struct sidecarSupervisor {
     config: std::sync::Mutex<Option<Value>>,
     failures: AtomicU32,
     stopped: AtomicBool,
+    closing: AtomicBool,
 }
 
 impl sidecarSupervisor {
@@ -63,6 +69,7 @@ impl sidecarSupervisor {
             config: std::sync::Mutex::new(None),
             failures: AtomicU32::new(0),
             stopped: AtomicBool::new(false),
+            closing: AtomicBool::new(false),
         }
     }
 
@@ -89,14 +96,34 @@ impl sidecarSupervisor {
         self.config.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
     }
 
-    /// Menjalankan sidecar, mengirim initialize, lalu mengirim ulang konfigurasi terakhir.
+    /// Menjalankan sidecar, mengirim initialize, lalu mengirim ulang konfigurasi terakhir, dalam batas waktu peluncuran.
     async fn launchAndConfigure(&self) -> Result<Arc<sidecarClient>, sidecarError> {
-        let client = (self.launch)().await?;
-        client.request("initialize", json!({"protocolVersion": 1})).await?;
-        if let Some(config) = self.savedConfig() {
-            client.request("config.update", config).await?;
+        let begin = Instant::now();
+        let launch = async {
+            let client = (self.launch)().await?;
+            client.request("initialize", json!({"protocolVersion": 1})).await?;
+            if let Some(config) = self.savedConfig() {
+                client.request("config.update", config).await?;
+            }
+            Ok(client)
+        };
+        let result = match tokio::time::timeout(self.timing.launchTimeout, launch).await {
+            Ok(result) => result,
+            Err(_) => Err(sidecarError::unavailable(format!(
+                "the sidecar did not start within {} seconds",
+                self.timing.launchTimeout.as_secs()
+            ))),
+        };
+        match &result {
+            Ok(_) => appEvent(&format!("sidecar started in {} ms", begin.elapsed().as_millis())),
+            Err(error) => appEvent(&format!("sidecar failed to start after {} ms: {error}", begin.elapsed().as_millis())),
         }
-        Ok(client)
+        result
+    }
+
+    /// Error saat Arunika sedang menutup.
+    fn closingError() -> sidecarError {
+        sidecarError::unavailable("Arunika is closing".into())
     }
 
     /// Mengembalikan klien yang hidup, menjalankan ulang sidecar dengan jeda jika perlu.
@@ -107,9 +134,13 @@ impl sidecarSupervisor {
                 return Ok(client.clone());
             }
             *slot = None;
+            appEvent("sidecar exited unexpectedly");
             self.recordFailure();
         }
         loop {
+            if self.closing.load(Ordering::SeqCst) {
+                return Err(Self::closingError());
+            }
             if self.stopped.load(Ordering::SeqCst) {
                 return Err(sidecarError::unavailable(
                     "the sidecar stopped after repeated failures; restart it from the app".into(),
@@ -119,6 +150,9 @@ impl sidecarSupervisor {
             if failures > 0 {
                 let delays = &self.timing.restartDelays;
                 tokio::time::sleep(delays[(failures - 1).min(delays.len() - 1)]).await;
+                if self.closing.load(Ordering::SeqCst) {
+                    return Err(Self::closingError());
+                }
             }
             match self.launchAndConfigure().await {
                 Ok(client) => {
@@ -184,6 +218,7 @@ impl sidecarSupervisor {
         };
         let answered = tokio::time::timeout(self.timing.pingTimeout, client.request("ping", json!({}))).await;
         if !matches!(answered, Ok(Ok(_))) {
+            appEvent("sidecar did not answer ping and was stopped");
             let _ = client.kill().await;
             self.forget(&client).await;
         }
@@ -199,10 +234,60 @@ impl sidecarSupervisor {
         self.client().await.map(|_| ())
     }
 
-    /// Mematikan sidecar yang sedang berjalan.
+    /// Mencegah peluncuran baru lalu mematikan sidecar, tanpa menunggu peluncuran yang macet melewati batas tunggu.
     pub async fn shutdown(&self) {
-        if let Some(client) = self.current.lock().await.take() {
+        self.closing.store(true, Ordering::SeqCst);
+        let Ok(mut slot) = tokio::time::timeout(self.timing.shutdownWait, self.current.lock()).await else {
+            appEvent("sidecar shutdown skipped: a launch is still holding the client");
+            return;
+        };
+        if let Some(client) = slot.take() {
+            drop(slot);
             let _ = client.shutdown().await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Supervisor dengan peluncur yang tidak pernah selesai.
+    fn hangingSupervisor() -> Arc<sidecarSupervisor> {
+        let launch: launcher = Arc::new(|| Box::pin(std::future::pending()));
+        let timing = supervisorTiming {
+            restartDelays: vec![Duration::from_millis(10)],
+            pingTimeout: Duration::from_millis(100),
+            launchTimeout: Duration::from_millis(300),
+            shutdownWait: Duration::from_millis(100),
+        };
+        Arc::new(sidecarSupervisor::new(launch, timing))
+    }
+
+    /// Shutdown selesai cepat walau peluncuran yang macet masih memegang klien.
+    #[tokio::test]
+    async fn shutdownDoesNotWaitForAHangingLaunch() {
+        let supervisor = hangingSupervisor();
+        let pending = tokio::spawn({
+            let supervisor = supervisor.clone();
+            async move { supervisor.client().await }
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let begin = Instant::now();
+        supervisor.shutdown().await;
+        assert!(begin.elapsed() < Duration::from_secs(1));
+        let result = tokio::time::timeout(Duration::from_secs(2), pending).await.unwrap().unwrap();
+        assert!(matches!(result, Err(sidecarError::unavailable(_))));
+    }
+
+    /// Setelah shutdown, request baru tidak menjalankan sidecar lagi.
+    #[tokio::test]
+    async fn noLaunchAfterShutdown() {
+        let supervisor = hangingSupervisor();
+        supervisor.shutdown().await;
+        let begin = Instant::now();
+        let result = supervisor.request("ping", json!({})).await;
+        assert!(begin.elapsed() < Duration::from_millis(200));
+        assert!(matches!(result, Err(sidecarError::unavailable(message)) if message.contains("closing")));
     }
 }
