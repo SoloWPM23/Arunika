@@ -5,7 +5,12 @@ import type { runtimeModel, runtimeOverview } from "../../lib/tauriApi";
 import { ModelsSettings } from "./modelsSettings";
 
 // Tiruan tauriApi untuk Settings Models.
-const api = vi.hoisted(() => ({ probeRuntimeUrl: vi.fn(), saveRuntimeSettings: vi.fn() }));
+const api = vi.hoisted(() => ({
+  probeRuntimeUrl: vi.fn(),
+  saveRuntimeSettings: vi.fn(),
+  getRerankEnabled: vi.fn(),
+  setRerankEnabled: vi.fn(),
+}));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
 // Membuat model contoh.
@@ -37,9 +42,25 @@ const runtime: runtimeOverview = {
 beforeEach(() => {
   vi.clearAllMocks();
   api.saveRuntimeSettings.mockImplementation(async (settings) => settings);
+  api.getRerankEnabled.mockResolvedValue(true);
+  api.setRerankEnabled.mockImplementation(async (enabled) => enabled);
 });
 
 describe("ModelsSettings", () => {
+  it("turns the reranker off and explains it in a tooltip", async () => {
+    await act(async () => {
+      render(<ModelsSettings runtime={runtime} onRuntimeChange={vi.fn()} />);
+    });
+    const toggle = screen.getByRole("switch", { name: "Rerank search results" });
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(toggle).toHaveAccessibleDescription(/most relevant parts of your sources/);
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(api.setRerankEnabled).toHaveBeenCalledWith(false);
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+  });
+
   it("shows the runtime, models and locked v2 rows", () => {
     render(<ModelsSettings runtime={runtime} onRuntimeChange={vi.fn()} />);
     expect(screen.getByText("Connected")).toBeInTheDocument();

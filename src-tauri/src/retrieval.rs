@@ -11,8 +11,8 @@ pub const passagesPerAnswer: usize = 12;
 const rrfK: f64 = 60.0;
 /// Jumlah maksimum kata penting dalam query FTS5.
 const maxQueryTerms: usize = 32;
-/// Kemiripan cosine minimum passage terbaik.
-pub const relevanceThreshold: f64 = 0.70;
+/// Jumlah kandidat chat yang dinilai ulang reranker sebelum diambil passage teratas.
+pub const rerankCandidates: usize = 20;
 
 /// Kata umum bahasa Inggris dan Indonesia yang dibuang dari query FTS5.
 const stopwords: &[&str] = &[
@@ -61,10 +61,11 @@ pub struct retrievalResult {
 }
 
 impl retrievalResult {
-    /// Relevan jika ada passage dan kata kunci tercakup atau kemiripan terbaik mencapai ambang.
-    pub fn isRelevant(&self) -> bool {
+    /// Relevan jika ada passage dan kata kunci tercakup atau kemiripan terbaik mencapai ambang model, bila ada.
+    pub fn isRelevant(&self, threshold: Option<f64>) -> bool {
         !self.passages.is_empty()
-            && (self.keywordCovered || self.bestSimilarity.is_none_or(|similarity| similarity >= relevanceThreshold))
+            && (self.keywordCovered
+                || threshold.is_none_or(|threshold| self.bestSimilarity.is_none_or(|similarity| similarity >= threshold)))
     }
 }
 
@@ -189,14 +190,13 @@ fn loadPassages(conn: &Connection, ids: &[i64]) -> Result<Vec<retrievedPassage>,
     Ok(passages)
 }
 
-/// Retrieval chat dengan jumlah passage bawaan.
-pub fn retrieve(
-    conn: &Connection,
-    notebookId: &str,
-    question: &str,
-    queryVector: Option<&[f32]>,
-) -> Result<retrievalResult, dbError> {
-    retrieveScoped(conn, notebookId, question, queryVector, retrievalScope::chat, passagesPerAnswer)
+/// Mengurutkan passage menurut skor reranker, atau mempertahankan urutan hybrid tanpa skor yang cocok.
+pub fn rerankOrder(passages: Vec<retrievedPassage>, scores: Option<Vec<f64>>, keep: usize) -> Vec<retrievedPassage> {
+    let mut ranked: Vec<(usize, retrievedPassage)> = passages.into_iter().enumerate().collect();
+    if let Some(scores) = scores.filter(|scores| scores.len() == ranked.len()) {
+        ranked.sort_by(|a, b| scores[b.0].total_cmp(&scores[a.0]));
+    }
+    ranked.into_iter().take(keep).map(|(_, passage)| passage).collect()
 }
 
 /// Retrieval hybrid dengan cakupan sumber dan jumlah passage tertentu.
@@ -224,6 +224,23 @@ pub fn retrieveScoped(
 mod tests {
     use super::*;
     use crate::db::{connection::openDatabase, migrations::migrate, vectorTable::{ensureVectorTable, insertVectors}};
+
+    /// Retrieval chat dengan jumlah passage bawaan.
+    fn retrieve(conn: &Connection, notebookId: &str, question: &str, queryVector: Option<&[f32]>) -> Result<retrievalResult, dbError> {
+        retrieveScoped(conn, notebookId, question, queryVector, retrievalScope::chat, passagesPerAnswer)
+    }
+
+    /// Skor reranker mengurutkan ulang passage, dan tanpa skor yang cocok urutan hybrid dipertahankan.
+    #[test]
+    fn rerankOrderSortsByScoreOrKeepsTheHybridOrder() {
+        let passages: Vec<retrievedPassage> = (1..=3)
+            .map(|id| retrievedPassage { chunkId: id, sourceId: "s".into(), sourceTitle: "S".into(), text: String::new() })
+            .collect();
+        let ids = |list: Vec<retrievedPassage>| list.into_iter().map(|p| p.chunkId).collect::<Vec<_>>();
+        assert_eq!(ids(rerankOrder(passages.clone(), Some(vec![0.1, 2.0, 1.0]), 2)), [2, 3]);
+        assert_eq!(ids(rerankOrder(passages.clone(), None, 2)), [1, 2]);
+        assert_eq!(ids(rerankOrder(passages, Some(vec![5.0]), 3)), [1, 2, 3]);
+    }
 
     /// SQL data contoh untuk tes.
     const seedSql: &str = "
@@ -277,11 +294,12 @@ mod tests {
         let conn = seeded(&dir);
         withVectors(&conn);
         let covered = retrieve(&conn, "n1", "What are quantized weights?", Some(&[-1.0, 0.2])).unwrap();
-        assert!(covered.keywordCovered && covered.isRelevant());
+        assert!(covered.keywordCovered && covered.isRelevant(Some(0.7)));
         let unselected = retrieve(&conn, "n1", "What is an unselected source?", Some(&[-1.0, 0.2])).unwrap();
         assert!(!unselected.keywordCovered);
         let missing = retrieve(&conn, "n1", "What is LightGBM?", Some(&[-1.0, 0.2])).unwrap();
-        assert!(!missing.isRelevant());
+        assert!(!missing.isRelevant(Some(0.7)));
+        assert!(missing.isRelevant(None), "an uncalibrated model leaves the decision to the chat model");
     }
 
     /// Karakter khusus tidak merusak query SQL.
@@ -303,7 +321,7 @@ mod tests {
         assert_eq!(result.passages.iter().map(|p| p.chunkId).collect::<Vec<_>>(), [1]);
         assert_eq!(result.passages[0].sourceTitle, "Alpha");
         assert_eq!(result.bestSimilarity, None);
-        assert!(result.isRelevant());
+        assert!(result.isRelevant(Some(0.7)));
     }
 
     /// Pencarian vektor menyaring sumber dan melaporkan kemiripan.
@@ -315,7 +333,7 @@ mod tests {
         let result = retrieve(&conn, "n1", "zzz", Some(&[1.0, 0.0])).unwrap();
         assert_eq!(result.passages.iter().map(|p| p.chunkId).collect::<Vec<_>>(), [1, 2]);
         assert!((result.bestSimilarity.unwrap() - 1.0).abs() < 1e-6);
-        assert!(result.isRelevant());
+        assert!(result.isRelevant(Some(0.7)));
         let other = retrieve(&conn, "n1", "cache", Some(&[1.0, 0.0, 0.0])).unwrap();
         assert_eq!((other.passages.len(), other.bestSimilarity), (1, None));
     }
@@ -350,8 +368,8 @@ mod tests {
             bestSimilarity: Some(0.65),
             keywordCovered: false,
         };
-        assert!(!result.isRelevant());
-        assert!(!retrievalResult { passages: Vec::new(), bestSimilarity: None, keywordCovered: true }.isRelevant());
+        assert!(!result.isRelevant(Some(0.7)));
+        assert!(!retrievalResult { passages: Vec::new(), bestSimilarity: None, keywordCovered: true }.isRelevant(None));
     }
 
     /// Fusion mengunggulkan chunk yang muncul di kedua daftar.

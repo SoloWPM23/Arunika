@@ -2,7 +2,8 @@
 use crate::chat::{self, answerRequest, cancelSlot, chatBackend, chatEvent};
 use crate::clock::nowMillis;
 use crate::db::chatRepository::{self as chatStore, chatConfig, chatMessage, maxQuestionLength};
-use crate::db::runtimeSettings::getRuntimeSettings;
+use crate::db::runtimeSettings::{getRerankEnabled, getRuntimeSettings};
+use crate::modelCatalog::bundledRelevanceThresholdFor;
 use crate::sidecarClient::sidecarError;
 use crate::sidecarSupervisor::sidecarSupervisor;
 use crate::{appState, lockOrRecover, withConnection};
@@ -25,6 +26,7 @@ struct supervisorBackend<'a> {
 impl chatBackend for supervisorBackend<'_> {
     /// Meminta embedding pertanyaan ke sidecar.
     async fn embedQuery(&self, text: &str) -> Result<Vec<f32>, sidecarError> {
+        crate::commands::runtimeControlCommands::awaitRuntimeOperations().await;
         let result = self.supervisor.request("embed.query", json!({"text": text})).await?;
         serde_json::from_value(result["vector"].clone()).map_err(|error| sidecarError::protocol(error.to_string()))
     }
@@ -48,6 +50,12 @@ impl chatBackend for supervisorBackend<'_> {
     async fn suggest(&self, params: Value) -> Result<Value, sidecarError> {
         self.supervisor.request("chat.suggest", params).await
     }
+
+    /// Meminta skor reranker untuk passage kandidat ke sidecar.
+    async fn rerank(&self, question: &str, passages: &[&str]) -> Result<Vec<f64>, sidecarError> {
+        let result = self.supervisor.request("rerank.score", json!({"question": question, "passages": passages})).await?;
+        serde_json::from_value(result["scores"].clone()).map_err(|error| sidecarError::protocol(error.to_string()))
+    }
 }
 
 /// Mendaftarkan jawaban aktif notebook, gagal jika masih ada yang berjalan.
@@ -69,7 +77,8 @@ async fn runAnswer(
     existingUserMessageId: Option<String>,
     onEvent: Channel<chatEvent>,
 ) -> Result<chatMessage, String> {
-    let settings = withConnection(state, |conn, _| getRuntimeSettings(conn).map_err(toText))?;
+    let (settings, rerank) =
+        withConnection(state, |conn, _| Ok((getRuntimeSettings(conn).map_err(toText)?, getRerankEnabled(conn).map_err(toText)?)))?;
     let slot = beginAnswer(state, &notebookId)?;
     let request = answerRequest {
         notebookId: notebookId.clone(),
@@ -77,6 +86,8 @@ async fn runAnswer(
         existingUserMessageId,
         chatModel: settings.chatModel,
         contextWindow: settings.contextWindow,
+        rerank,
+        relevanceThreshold: settings.embeddingModel.as_deref().and_then(bundledRelevanceThresholdFor),
     };
     let backend = supervisorBackend { supervisor: &state.supervisor };
     let result = chat::answerQuestion(

@@ -4,7 +4,8 @@ use crate::db::chatRepository::{self as chatStore, chatConfig, chatMessage, newC
 use crate::db::vectorTable::vectorTableDimension;
 use crate::lockOrRecover;
 use crate::promptBudget::fitPrompt;
-use crate::retrieval::{retrieve, retrievedPassage};
+use crate::logging::appEvent;
+use crate::retrieval::{passagesPerAnswer, rerankCandidates, rerankOrder, retrieveScoped, retrievalScope, retrievedPassage};
 use crate::sidecarClient::{sidecarClient, sidecarError};
 use crate::storage::openedDataDir;
 use serde::Serialize;
@@ -56,6 +57,8 @@ pub trait chatBackend {
     ) -> Result<Value, sidecarError>;
     /// Meminta saran pertanyaan lanjutan.
     async fn suggest(&self, params: Value) -> Result<Value, sidecarError>;
+    /// Menilai ulang passage kandidat terhadap pertanyaan.
+    async fn rerank(&self, question: &str, passages: &[&str]) -> Result<Vec<f64>, sidecarError>;
 }
 
 /// Membuang sitasi [n] di luar jumlah passage dan mengembalikan nomor yang tersisa.
@@ -110,6 +113,8 @@ pub struct answerRequest {
     pub existingUserMessageId: Option<String>,
     pub chatModel: Option<String>,
     pub contextWindow: u32,
+    pub rerank: bool,
+    pub relevanceThreshold: Option<f64>,
 }
 
 /// Slot folder data yang dibagi antar-command.
@@ -233,12 +238,30 @@ async fn produceAnswer(
     if slot.cancelled.load(Ordering::SeqCst) {
         return stopped(String::new(), None);
     }
-    let retrieval = match withDb(data, |conn| retrieve(conn, &request.notebookId, &request.question, vector.as_deref()).map_err(text)) {
+    let limit = if request.rerank { rerankCandidates } else { passagesPerAnswer };
+    let retrieved = withDb(data, |conn| {
+        retrieveScoped(conn, &request.notebookId, &request.question, vector.as_deref(), retrievalScope::chat, limit).map_err(text)
+    });
+    let mut retrieval = match retrieved {
         Ok(result) => result,
         Err(_) => return stopped(String::new(), None),
     };
-    if !retrieval.isRelevant() {
+    if !retrieval.isRelevant(request.relevanceThreshold) {
         return answerOutcome::notFound;
+    }
+    if request.rerank && retrieval.passages.len() > 1 {
+        let texts: Vec<&str> = retrieval.passages.iter().map(|p| p.text.as_str()).collect();
+        let scores = match backend.rerank(&request.question, &texts).await {
+            Ok(scores) => Some(scores),
+            Err(error) => {
+                appEvent(&format!("rerank failed, keeping the hybrid order: {error}"));
+                None
+            }
+        };
+        if slot.cancelled.load(Ordering::SeqCst) {
+            return stopped(String::new(), None);
+        }
+        retrieval.passages = rerankOrder(std::mem::take(&mut retrieval.passages), scores, passagesPerAnswer);
     }
     let history = withDb(data, |conn| chatStore::historyBefore(conn, &request.notebookId, userId).map_err(text)).unwrap_or_default();
     let passageTexts: Vec<&str> = retrieval.passages.iter().map(|p| p.text.as_str()).collect();
@@ -313,6 +336,7 @@ mod tests {
         tokens: Vec<(&'static str, &'static str)>,
         answer: Result<Value, sidecarError>,
         calls: RefCell<Vec<String>>,
+        rerankWith: Option<Result<Vec<f64>, ()>>,
     }
 
     /// Membuat error RPC dengan jenis tertentu.
@@ -342,6 +366,11 @@ mod tests {
         async fn suggest(&self, _: Value) -> Result<Value, sidecarError> {
             self.calls.borrow_mut().push("suggest".into());
             Ok(json!({"questions": ["Why?", "How?", "When?"]}))
+        }
+        /// Mengembalikan skor yang disiapkan atau error sidecar.
+        async fn rerank(&self, _: &str, passages: &[&str]) -> Result<Vec<f64>, sidecarError> {
+            self.calls.borrow_mut().push(format!("rerank passages={}", passages.len()));
+            self.rerankWith.clone().unwrap().map_err(|()| rpcError("rerankerUnavailable"))
         }
     }
 
@@ -380,6 +409,8 @@ mod tests {
             existingUserMessageId: None,
             chatModel: Some("gemma".into()),
             contextWindow: 8192,
+            rerank: backend.rerankWith.is_some(),
+            relevanceThreshold: Some(0.7),
         };
         let gate = aiGate::new(1);
         let message = tokio::runtime::Builder::new_current_thread()
@@ -400,6 +431,7 @@ mod tests {
             tokens: vec![("reasoning", "Think."), ("content", "Four bits [1].")],
             answer: Ok(json!({"content": "Four bits [1]. Extra [5].", "notFound": false})),
             calls: RefCell::default(),
+            rerankWith: None,
         };
         let (message, events) = run(&data, &backend, "How many bits for quantized weights?", "a");
         assert_eq!((message.status.as_str(), message.content.as_str()), ("complete", "Four bits [1]. Extra."));
@@ -411,12 +443,28 @@ mod tests {
         assert!(matches!(events.last(), Some(chatEvent::suggestions { questions, .. }) if questions.len() == 3));
     }
 
+    /// Reranker mengubah urutan passage, dan kegagalannya tetap menjawab dengan urutan hybrid.
+    #[test]
+    fn rerankerReordersPassagesAndFailureKeepsTheHybridOrder() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = seeded(&dir, true);
+        let answer = json!({"content": "Cache [1].", "notFound": false});
+        let reranked = fakeBackend { tokens: vec![], answer: Ok(answer.clone()), calls: RefCell::default(), rerankWith: Some(Ok(vec![0.0, 3.0])) };
+        let (message, _) = run(&data, &reranked, "How many bits for quantized weights?", "a");
+        assert_eq!(message.citations[0].chunkId, Some(2));
+        assert_eq!(reranked.calls.borrow()[..3], ["embed", "rerank passages=2", "answer passages=2"]);
+
+        let failing = fakeBackend { tokens: vec![], answer: Ok(answer), calls: RefCell::default(), rerankWith: Some(Err(())) };
+        let (message, _) = run(&data, &failing, "How many bits for quantized weights?", "b");
+        assert_eq!((message.status.as_str(), message.citations[0].chunkId), ("complete", Some(1)));
+    }
+
     /// Pertanyaan yang tidak relevan dijawab tanpa memanggil model.
     #[test]
     fn irrelevantQuestionIsAnsweredWithoutTheModel() {
         let dir = tempfile::tempdir().unwrap();
         let data = seeded(&dir, false);
-        let backend = fakeBackend { tokens: vec![], answer: Ok(json!({})), calls: RefCell::default() };
+        let backend = fakeBackend { tokens: vec![], answer: Ok(json!({})), calls: RefCell::default(), rerankWith: None };
         let (message, _) = run(&data, &backend, "zzz qqq", "a");
         assert_eq!(message.status, "notFound");
         assert!(backend.calls.borrow().is_empty());
@@ -427,7 +475,7 @@ mod tests {
     fn modelNotFoundIsStoredAsNotFound() {
         let dir = tempfile::tempdir().unwrap();
         let data = seeded(&dir, true);
-        let backend = fakeBackend { tokens: vec![], answer: Ok(json!({"content": "", "notFound": true})), calls: RefCell::default() };
+        let backend = fakeBackend { tokens: vec![], answer: Ok(json!({"content": "", "notFound": true})), calls: RefCell::default(), rerankWith: None };
         let (message, _) = run(&data, &backend, "quantized weights in MNIST?", "a");
         assert_eq!(message.status, "notFound");
         assert_eq!(*backend.calls.borrow(), ["embed", "answer passages=2"]);
@@ -438,11 +486,11 @@ mod tests {
     fn cancelledAndBrokenStreamsKeepTheReceivedText() {
         let dir = tempfile::tempdir().unwrap();
         let data = seeded(&dir, true);
-        let cancelled = fakeBackend { tokens: vec![("content", "Four")], answer: Err(rpcError("cancelled")), calls: RefCell::default() };
+        let cancelled = fakeBackend { tokens: vec![("content", "Four")], answer: Err(rpcError("cancelled")), calls: RefCell::default(), rerankWith: None };
         let (message, _) = run(&data, &cancelled, "quantized weights?", "a");
         assert_eq!((message.status.as_str(), message.content.as_str(), message.errorKind), ("cancelled", "Four", None));
 
-        let broken = fakeBackend { tokens: vec![("content", "Four bi")], answer: Err(rpcError("runtimeUnavailable")), calls: RefCell::default() };
+        let broken = fakeBackend { tokens: vec![("content", "Four bi")], answer: Err(rpcError("runtimeUnavailable")), calls: RefCell::default(), rerankWith: None };
         let (message, _) = run(&data, &broken, "quantized weights?", "b");
         assert_eq!((message.status.as_str(), message.content.as_str()), ("failed", "Four bi"));
         assert_eq!(message.errorKind.as_deref(), Some("runtimeUnavailable"));

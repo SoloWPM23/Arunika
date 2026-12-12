@@ -340,6 +340,8 @@ pub fn run() {
             commands::notebookCommands::getLibraryStats,
             commands::settingsCommands::getUiSettings,
             commands::settingsCommands::saveUiSettings,
+            commands::settingsCommands::getRerankEnabled,
+            commands::settingsCommands::setRerankEnabled,
             commands::settingsCommands::pickDataDir,
             commands::runtimeCommands::detectRuntime,
             commands::runtimeCommands::probeRuntimeUrl,

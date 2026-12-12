@@ -1,5 +1,5 @@
 // Settings bagian Models: runtime LM Studio, chat model, embedding model, dan context window.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
 import { Icon } from "../../components/icon";
@@ -7,6 +7,7 @@ import { LockedFeature } from "../../components/lockedFeature";
 import { Modal } from "../../components/modal";
 import { ModelPicker } from "../../components/modelPicker";
 import { StatusBadge } from "../../components/statusBadge";
+import { Toggle } from "../../components/toggle";
 import { saveRuntimePatch, statusTone } from "../../lib/runtime";
 import { tauriApi, type runtimeOverview, type runtimeSettings } from "../../lib/tauriApi";
 import styles from "./modelsSettings.module.css";
@@ -34,6 +35,59 @@ function LockedRow({ title, detail }: { title: string; detail: string }) {
         </span>
       </div>
     </LockedFeature>
+  );
+}
+
+// Baris switch reranker dengan penjelasan singkat lewat tooltip ikon.
+function RerankRow() {
+  const { t } = useTranslation();
+  const tooltipId = useId();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    tauriApi
+      .getRerankEnabled()
+      .then(setEnabled)
+      .catch((reason) => setError(String(reason)));
+  }, []);
+
+  // Menyimpan status switch.
+  const change = async (next: boolean) => {
+    setError(null);
+    try {
+      setEnabled(await tauriApi.setRerankEnabled(next));
+    } catch (reason) {
+      setError(String(reason));
+    }
+  };
+
+  return (
+    <div className={styles.row}>
+      <div className={styles.rowText}>
+        <p id="rerankTitle" className={styles.rowTitle}>
+          {t("settings.models.rerank")}
+        </p>
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <span className={styles.hint} tabIndex={0} aria-describedby={tooltipId}>
+        <Icon name="info" size={16} />
+        <span role="tooltip" id={tooltipId} className={styles.tooltip}>
+          {t("settings.models.rerankHint")}
+        </span>
+      </span>
+      <Toggle
+        checked={enabled ?? false}
+        disabled={enabled === null}
+        labelledBy="rerankTitle"
+        describedBy={tooltipId}
+        onChange={(next) => void change(next)}
+      />
+    </div>
   );
 }
 
@@ -157,6 +211,7 @@ export function ModelsSettings({ runtime, onRuntimeChange, managedRuntime = fals
             disabled={!connected}
           />
         </div>
+        <RerankRow />
         <LockedRow title={t("settings.models.speech")} detail={t("settings.models.speechDetail")} />
         <LockedRow title={t("settings.models.transcription")} detail={t("settings.models.transcriptionDetail")} />
       </div>

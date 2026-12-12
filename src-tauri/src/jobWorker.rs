@@ -162,6 +162,7 @@ impl ingestBackend for sidecarSupervisor {
 
     /// Meminta embed.documents ke sidecar beserta nama model yang membuat vektornya.
     async fn embedDocuments(&self, texts: Vec<String>) -> Result<(Vec<Vec<f32>>, String), stepError> {
+        crate::commands::runtimeControlCommands::awaitRuntimeOperations().await;
         let reply = self.request("embed.documents", json!({"texts": texts})).await.map_err(toStepError)?;
         Ok((decode(reply.clone(), Some("vectors"))?, decode(reply, Some("model"))?))
     }
@@ -182,6 +183,7 @@ impl ingestBackend for sidecarSupervisor {
 impl studioBackend for sidecarSupervisor {
     /// Meminta embed.query ke sidecar.
     async fn embedQuery(&self, text: &str) -> Result<Vec<f32>, stepError> {
+        crate::commands::runtimeControlCommands::awaitRuntimeOperations().await;
         decode(self.request("embed.query", json!({"text": text})).await.map_err(toStepError)?, Some("vector"))
     }
 
@@ -199,6 +201,11 @@ impl studioBackend for sidecarSupervisor {
         })
         .await
         .map_err(toStepError)
+    }
+
+    /// Meminta skor reranker ke sidecar.
+    async fn rerank(&self, question: &str, passages: &[&str]) -> Result<Vec<f64>, stepError> {
+        decode(self.request("rerank.score", json!({"question": question, "passages": passages})).await.map_err(toStepError)?, Some("scores"))
     }
 }
 

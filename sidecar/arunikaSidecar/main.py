@@ -10,6 +10,7 @@ from arunikaSidecar import __version__
 from arunikaSidecar.rpcServer import rpcServer
 from arunikaSidecar.chat import registerChatHandlers
 from arunikaSidecar.ingestHandlers import registerIngestHandlers
+from arunikaSidecar.reranker import registerRerankHandlers
 from arunikaSidecar.runtimeConfig import registerRuntimeHandlers, runtimeState
 from arunikaSidecar.studio import registerStudioHandlers
 
@@ -62,6 +63,7 @@ def registerCoreHandlers(server: rpcServer) -> None:
     registerIngestHandlers(server, state)
     registerChatHandlers(server, state)
     registerStudioHandlers(server, state)
+    registerRerankHandlers(server)
 
 
 # Menjalankan server RPC dengan stdin sebagai sumber pesan.

@@ -19,6 +19,11 @@ const splashWaitLimit: Duration = Duration::from_secs(5);
 /// Kunci agar load dan unload LM Studio berjalan berurutan.
 static runtimeOperations: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// Menunggu load atau unload LM Studio yang sedang berjalan selesai agar embedding tidak memicu muat model kedua.
+pub(crate) async fn awaitRuntimeOperations() {
+    drop(runtimeOperations.lock().await);
+}
+
 /// Progres startup, server yang dinyalakan Arunika, dan masalah terakhir.
 pub(crate) struct controlState {
     pub(crate) progress: startupProgress,
@@ -234,6 +239,17 @@ pub async fn dismissRuntimeIssue(state: tauri::State<'_, appState>) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Embedding menunggu load atau unload yang sedang berjalan, lalu lanjut setelah kuncinya dilepas.
+    #[tokio::test]
+    async fn embeddingWaitsForARunningModelOperation() {
+        let held = runtimeOperations.lock().await;
+        let waiter = tokio::spawn(awaitRuntimeOperations());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!waiter.is_finished());
+        drop(held);
+        tokio::time::timeout(Duration::from_secs(1), waiter).await.unwrap().unwrap();
+    }
 
     /// Pengaturan runtime contoh.
     fn settings() -> runtimeSettings {

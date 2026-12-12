@@ -11,6 +11,7 @@ src-tauri/gen/
 sidecar/.venv/
 sidecar/build/
 sidecar/dist/
+sidecar/arunikaSidecar/resources/reranker/
 __pycache__/
 *.pyc
 .pytest_cache/

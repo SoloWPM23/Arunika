@@ -99,6 +99,16 @@ pub fn setAutoManageRuntime(conn: &Connection, enabled: bool, now: i64) -> Resul
     setSetting(conn, "runtime.autoManage", &json!(enabled), now)
 }
 
+/// Membaca switch reranker, aktif jika belum pernah diubah.
+pub fn getRerankEnabled(conn: &Connection) -> Result<bool, dbError> {
+    Ok(!matches!(getSetting(conn, "retrieval.rerank")?, Some(Value::Bool(false))))
+}
+
+/// Menyimpan switch reranker.
+pub fn setRerankEnabled(conn: &Connection, enabled: bool, now: i64) -> Result<(), dbError> {
+    setSetting(conn, "retrieval.rerank", &json!(enabled), now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

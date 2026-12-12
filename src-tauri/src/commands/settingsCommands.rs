@@ -1,5 +1,6 @@
 //! Command Tauri untuk pengaturan UI dan pemilih folder data.
 use crate::clock::nowMillis;
+use crate::db::runtimeSettings;
 use crate::db::uiSettings::{self, getUiSettings as readUiSettings};
 use crate::{appState, lockOrRecover, withConnection};
 
@@ -21,6 +22,21 @@ pub async fn saveUiSettings(
     withConnection(&state, |conn, _| {
         uiSettings::saveUiSettings(conn, &settings, nowMillis()).map_err(|e| e.to_string())?;
         Ok(settings.clone())
+    })
+}
+
+/// Membaca switch reranker.
+#[tauri::command]
+pub async fn getRerankEnabled(state: tauri::State<'_, appState>) -> Result<bool, String> {
+    withConnection(&state, |conn, _| runtimeSettings::getRerankEnabled(conn).map_err(|e| e.to_string()))
+}
+
+/// Menyimpan switch reranker dan mengembalikan nilai tersimpan.
+#[tauri::command]
+pub async fn setRerankEnabled(state: tauri::State<'_, appState>, enabled: bool) -> Result<bool, String> {
+    withConnection(&state, |conn, _| {
+        runtimeSettings::setRerankEnabled(conn, enabled, nowMillis()).map_err(|e| e.to_string())?;
+        Ok(enabled)
     })
 }
 

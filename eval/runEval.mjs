@@ -8,7 +8,7 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 // Argumen command line yang sudah diurai.
 const options = parseArgs(process.argv.slice(2));
 const chatModel = "google/gemma-4-e2b";
-const embeddingModel = "text-embedding-nomic-embed-text-v1.5";
+const embeddingModel = "text-embedding-bge-m3";
 const baseUrl = options.url ?? "http://127.0.0.1:505";
 const notebookTitle = "Eval chat";
 // Batas waktu satu jawaban sebelum dibatalkan.

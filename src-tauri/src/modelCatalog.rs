@@ -69,28 +69,38 @@ struct prefixRules {
     rules: Vec<prefixRule>,
 }
 
-/// Satu aturan prefiks berdasarkan potongan key model.
+/// Satu aturan prefiks dan ambang relevansi berdasarkan potongan key model.
 #[derive(Deserialize)]
 struct prefixRule {
     #[serde(rename = "match")]
     pattern: String,
     document: String,
     query: String,
+    relevanceThreshold: Option<f64>,
+}
+
+/// Isi aturan model embedding yang dibundel.
+const bundledRules: &str = include_str!("../resources/embeddingPrefixes.json");
+
+/// Mencari aturan pertama yang potongan key-nya ada di key model.
+fn ruleFor(modelKey: &str, rulesJson: &str) -> Option<prefixRule> {
+    let key = modelKey.to_ascii_lowercase();
+    serde_json::from_str::<prefixRules>(rulesJson).ok()?.rules.into_iter().find(|rule| key.contains(&rule.pattern))
 }
 
 /// Mencari prefiks embedding yang cocok dengan key model.
 pub fn prefixesFor(modelKey: &str, rulesJson: &str) -> embeddingPrefixes {
-    let key = modelKey.to_ascii_lowercase();
-    serde_json::from_str::<prefixRules>(rulesJson)
-        .ok()
-        .and_then(|rules| rules.rules.into_iter().find(|rule| key.contains(&rule.pattern)))
-        .map(|rule| embeddingPrefixes { document: rule.document, query: rule.query })
-        .unwrap_or_default()
+    ruleFor(modelKey, rulesJson).map(|rule| embeddingPrefixes { document: rule.document, query: rule.query }).unwrap_or_default()
 }
 
 /// Mencari prefiks embedding dari aturan yang dibundel.
 pub fn bundledPrefixesFor(modelKey: &str) -> embeddingPrefixes {
-    prefixesFor(modelKey, include_str!("../resources/embeddingPrefixes.json"))
+    prefixesFor(modelKey, bundledRules)
+}
+
+/// Ambang kemiripan terkalibrasi untuk model embedding; None jika model belum dikalibrasi.
+pub fn bundledRelevanceThresholdFor(modelKey: &str) -> Option<f64> {
+    ruleFor(modelKey, bundledRules)?.relevanceThreshold
 }
 
 #[cfg(test)]
@@ -165,5 +175,15 @@ mod tests {
         assert_eq!(prefixes.document, "search_document: ");
         assert_eq!(prefixes.query, "search_query: ");
         assert_eq!(bundledPrefixesFor("text-embedding-bge-small"), embeddingPrefixes::default());
+    }
+
+    /// Ambang relevansi dibaca per model, nomic v2 tidak tertukar dengan v1.5, dan model asing tanpa ambang.
+    #[test]
+    fn relevanceThresholdIsCalibratedPerModel() {
+        assert_eq!(bundledRelevanceThresholdFor("text-embedding-bge-m3"), Some(0.48));
+        assert_eq!(bundledRelevanceThresholdFor("text-embedding-nomic-embed-text-v1.5"), Some(0.62));
+        assert_eq!(bundledRelevanceThresholdFor("text-embedding-nomic-embed-text-v2-moe"), Some(0.36));
+        assert_eq!(bundledPrefixesFor("text-embedding-multilingual-e5-base").query, "query: ");
+        assert_eq!(bundledRelevanceThresholdFor("text-embedding-bge-small"), None);
     }
 }

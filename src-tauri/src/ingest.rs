@@ -23,7 +23,7 @@ pub const minGuideBudget: i64 = 1024;
 /// Error satu langkah job beserta jenisnya.
 #[derive(Debug, Clone, PartialEq)]
 pub struct stepError {
-    pub kind: String,
+    pub kind: String,   
     pub message: String,
 }
 
@@ -374,6 +374,11 @@ pub mod tests {
 
         /// Mengembalikan error karena tidak dipakai tes ingest.
         async fn generateStudio(&self, _params: Value, _slot: &crate::chat::cancelSlot) -> Result<Value, stepError> {
+            Err(stepError::new("internal", "not used by ingest tests"))
+        }
+
+        /// Mengembalikan error karena tidak dipakai tes ingest.
+        async fn rerank(&self, _question: &str, _passages: &[&str]) -> Result<Vec<f64>, stepError> {
             Err(stepError::new("internal", "not used by ingest tests"))
         }
     }

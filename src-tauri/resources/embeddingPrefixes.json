@@ -1,5 +1,8 @@
 {
   "rules": [
-    { "match": "nomic-embed-text", "document": "search_document: ", "query": "search_query: " }
+    { "match": "nomic-embed-text-v2", "document": "search_document: ", "query": "search_query: ", "relevanceThreshold": 0.36 },
+    { "match": "nomic-embed-text", "document": "search_document: ", "query": "search_query: ", "relevanceThreshold": 0.62 },
+    { "match": "multilingual-e5", "document": "passage: ", "query": "query: ", "relevanceThreshold": 0.79 },
+    { "match": "bge-m3", "document": "", "query": "", "relevanceThreshold": 0.48 }
   ]
 }

@@ -3,13 +3,14 @@ use crate::aiGate::aiGate;
 use crate::chat::{cancelSlot, cleanCitations};
 use crate::db::chatRepository::newCitation;
 use crate::db::jobRepository::{self, job};
-use crate::db::runtimeSettings::getRuntimeSettings;
+use crate::db::runtimeSettings::{getRerankEnabled, getRuntimeSettings};
 use crate::db::studioRepository::{self as outputs, studioResult};
 use crate::db::vectorTable::vectorTableDimension;
 use crate::ingest::{dataSlot, stepError, stepResult};
 use crate::lockOrRecover;
+use crate::logging::appEvent;
 use crate::promptBudget::estimateTokens;
-use crate::retrieval::{retrieveScoped, retrievalScope, retrievedPassage};
+use crate::retrieval::{rerankOrder, retrieveScoped, retrievalScope, retrievedPassage};
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::atomic::Ordering;
@@ -17,6 +18,8 @@ use std::sync::{Arc, Mutex};
 
 /// Jumlah passage per topik pencarian.
 pub const passagesPerQuery: usize = 3;
+/// Jumlah kandidat per topik yang dinilai ulang reranker sebelum diambil passage teratas.
+pub const studioRerankCandidates: usize = 8;
 /// Bagian context window yang boleh dipakai prompt Studio.
 pub const studioPromptShare: f64 = 0.6;
 /// Perkiraan token instruksi template dan format pesan.
@@ -28,6 +31,8 @@ pub trait studioBackend: Send + Sync {
     fn embedQuery(&self, text: &str) -> impl Future<Output = Result<Vec<f32>, stepError>> + Send;
     /// Menjalankan studio.generate yang bisa dibatalkan.
     fn generateStudio(&self, params: Value, slot: &cancelSlot) -> impl Future<Output = Result<Value, stepError>> + Send;
+    /// Menilai ulang passage kandidat terhadap topik pencarian.
+    fn rerank(&self, question: &str, passages: &[&str]) -> impl Future<Output = Result<Vec<f64>, stepError>> + Send;
 }
 
 /// Output yang sedang dibuat beserta penanda pembatalannya.
@@ -123,12 +128,13 @@ pub async fn runStudioJob<B: studioBackend>(
     let Some((notebookId, kind, subtype, options)) = withData(data, |conn| Ok(outputs::jobInput(conn, &outputId)?))? else {
         return Ok(stepResult::sourceGone);
     };
-    let Some((sources, settings, hasVectors)) = withData(data, |conn| {
+    let Some((sources, settings, hasVectors, rerank)) = withData(data, |conn| {
         if !outputs::setStatus(conn, &outputId, "running", None)? {
             return Ok(None);
         }
         jobRepository::saveStep(conn, &job.id, &json!({}), 0.1, "gathering")?;
-        Ok(Some((outputs::selectedSources(conn, &notebookId)?, getRuntimeSettings(conn)?, vectorTableDimension(conn)?.is_some())))
+        let rerank = getRerankEnabled(conn)?;
+        Ok(Some((outputs::selectedSources(conn, &notebookId)?, getRuntimeSettings(conn)?, vectorTableDimension(conn)?.is_some(), rerank)))
     })?
     else {
         return Ok(stepResult::sourceGone);
@@ -145,9 +151,19 @@ pub async fn runStudioJob<B: studioBackend>(
         } else {
             None
         };
-        let found = withData(data, |conn| {
-            Ok(retrieveScoped(conn, &notebookId, &query, vector.as_deref(), retrievalScope::studio, passagesPerQuery)?)
-        })?;
+        let limit = if rerank { studioRerankCandidates } else { passagesPerQuery };
+        let mut found = withData(data, |conn| Ok(retrieveScoped(conn, &notebookId, &query, vector.as_deref(), retrievalScope::studio, limit)?))?;
+        if rerank && found.passages.len() > 1 {
+            let texts: Vec<&str> = found.passages.iter().map(|p| p.text.as_str()).collect();
+            let scores = match backend.rerank(&query, &texts).await {
+                Ok(scores) => Some(scores),
+                Err(error) => {
+                    appEvent(&format!("rerank failed, keeping the hybrid order: {}", error.message));
+                    None
+                }
+            };
+            found.passages = rerankOrder(std::mem::take(&mut found.passages), scores, passagesPerQuery);
+        }
         for passage in found.passages {
             if !passages.iter().any(|existing| existing.chunkId == passage.chunkId) {
                 passages.push(passage);
@@ -237,6 +253,8 @@ mod tests {
     struct fakeStudio {
         params: StdMutex<Option<Value>>,
         cancelOnGenerate: bool,
+        reranked: StdMutex<Vec<String>>,
+        failRerank: bool,
     }
 
     impl studioBackend for fakeStudio {
@@ -253,6 +271,15 @@ mod tests {
                 return Err(stepError::new("cancelled", "request cancelled"));
             }
             Ok(json!({"title": "Memory budgets", "contentMarkdown": "## Summary\nQ4 needs 8 GB [1]. Unknown [9]."}))
+        }
+
+        /// Mencatat topik lalu memberi skor tertinggi ke passage terakhir, atau gagal jika failRerank aktif.
+        async fn rerank(&self, question: &str, passages: &[&str]) -> Result<Vec<f64>, stepError> {
+            self.reranked.lock().unwrap().push(question.to_string());
+            if self.failRerank {
+                return Err(stepError::new("rerankerUnavailable", "the reranker model is not installed"));
+            }
+            Ok((0..passages.len()).map(|index| index as f64).collect())
         }
     }
 
@@ -332,6 +359,30 @@ mod tests {
         assert_eq!((detail.summary.status.as_str(), detail.summary.title.as_str()), ("ready", "Memory budgets"));
         assert_eq!(detail.contentMarkdown.as_deref(), Some("## Summary\nQ4 needs 8 GB [1]. Unknown."));
         assert_eq!((detail.citations.len(), detail.summary.sourceCount, detail.summary.modelId.as_deref()), (1, 2, Some("gemma")));
+    }
+
+    /// Reranker membalik urutan passage topik, dan kegagalannya tetap menyelesaikan job dengan urutan hybrid.
+    #[tokio::test]
+    async fn rerankerOrdersTopicPassagesAndFailureKeepsTheHybridOrder() {
+        let mut orders = Vec::new();
+        for failRerank in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let data = setup(&dir);
+            withData(&data, |conn| {
+                conn.execute_batch(
+                    "INSERT INTO chunks (id, sourceId, notebookId, ordinal, text, charStart, charEnd, tokenCount)
+                     VALUES (3, 's1', 'n1', 1, 'The KV cache grows with context length', 10, 20, 6);",
+                )?;
+                Ok(())
+            })
+            .unwrap();
+            let backend = fakeStudio { failRerank, ..Default::default() };
+            assert_eq!(run(&data, &backend).await.unwrap(), stepResult::done);
+            assert_eq!(backend.reranked.lock().unwrap()[0], "KV cache");
+            let params = backend.params.lock().unwrap().clone().unwrap();
+            orders.push([0, 1].map(|index| params["passages"][index]["text"].as_str().unwrap().to_string()));
+        }
+        assert_eq!(orders[0], [orders[1][1].clone(), orders[1][0].clone()]);
     }
 
     /// Pembuatan yang dibatalkan menghentikan job tanpa menyimpan.
