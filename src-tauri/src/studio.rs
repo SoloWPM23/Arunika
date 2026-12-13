@@ -116,6 +116,52 @@ fn fallbackTitle(kind: &str, subtype: Option<&str>) -> &'static str {
     }
 }
 
+/// Membersihkan isi Flashcards atau Quiz: membuang penanda sitasi di teks dan nomor sitasi di luar jangkauan.
+pub fn practiceContent(raw: &Value, passageCount: usize) -> Result<(Value, Vec<i64>), stepError> {
+    let invalid = |detail: &str| stepError::new("invalidStructuredOutput", format!("the model returned {detail}"));
+    let mut content = raw.clone();
+    let list = if content.get("cards").is_some() { "cards" } else { "questions" };
+    let items = content.get_mut(list).and_then(Value::as_array_mut).filter(|items| !items.is_empty()).ok_or_else(|| invalid("no items"))?;
+    let mut numbers: Vec<i64> = Vec::new();
+    for item in items.iter_mut() {
+        let item = item.as_object_mut().ok_or_else(|| invalid("an item that is not an object"))?;
+        for key in ["question", "answer", "prompt", "explanation"] {
+            if let Some(Value::String(text)) = item.get_mut(key) {
+                *text = cleanCitations(text, 0).0;
+                if text.is_empty() {
+                    return Err(invalid("an item with empty text"));
+                }
+            }
+        }
+        if let Some(options) = item.get_mut("options") {
+            let options = options.as_array_mut().filter(|options| options.len() == 4).ok_or_else(|| invalid("a question without 4 options"))?;
+            for option in options.iter_mut() {
+                if let Value::String(text) = option {
+                    *text = cleanCitations(text, 0).0;
+                    if text.is_empty() {
+                        return Err(invalid("an empty option"));
+                    }
+                }
+            }
+            if !item.get("correctIndex").and_then(Value::as_u64).is_some_and(|index| index < 4) {
+                return Err(invalid("a question without a valid answer"));
+            }
+        }
+        let mut cited: Vec<i64> = item
+            .get("citations")
+            .and_then(Value::as_array)
+            .map(|list| list.iter().filter_map(Value::as_i64).filter(|n| *n >= 1 && *n as usize <= passageCount).collect())
+            .unwrap_or_default();
+        cited.sort_unstable();
+        cited.dedup();
+        numbers.extend(&cited);
+        item.insert("citations".into(), json!(cited));
+    }
+    numbers.sort_unstable();
+    numbers.dedup();
+    Ok((content, numbers))
+}
+
 /// Menjalankan job Studio dari pengumpulan passage sampai hasil tersimpan.
 pub async fn runStudioJob<B: studioBackend>(
     data: &dataSlot,
@@ -208,7 +254,16 @@ pub async fn runStudioJob<B: studioBackend>(
         other => other?,
     };
 
-    let (content, numbers) = cleanCitations(generated["contentMarkdown"].as_str().unwrap_or_default(), passages.len());
+    let (content, contentJson, numbers) = match generated.get("contentJson") {
+        Some(raw) => {
+            let (json, numbers) = practiceContent(raw, passages.len())?;
+            (String::new(), Some(json), numbers)
+        }
+        None => {
+            let (content, numbers) = cleanCitations(generated["contentMarkdown"].as_str().unwrap_or_default(), passages.len());
+            (content, None, numbers)
+        }
+    };
     let citations: Vec<newCitation> = numbers
         .iter()
         .map(|number| {
@@ -225,8 +280,8 @@ pub async fn runStudioJob<B: studioBackend>(
     let title = generated["title"].as_str().map(str::trim).filter(|title| !title.is_empty()).unwrap_or(fallbackTitle(&kind, subtype.as_deref()));
     let result = studioResult {
         title,
-        contentMarkdown: Some(&content),
-        contentJson: None,
+        contentMarkdown: contentJson.is_none().then_some(content.as_str()),
+        contentJson: contentJson.as_ref(),
         citations: &citations,
         sourceIds: &sourceIds,
         modelId: settings.chatModel.as_deref(),
@@ -310,7 +365,7 @@ mod tests {
 
     /// Pilihan Report contoh.
     fn report() -> studioOptions {
-        studioOptions { template: Some("briefingDoc".into()), focus: "KV cache".into(), customPrompt: String::new(), language: "id".into() }
+        studioOptions { template: Some("briefingDoc".into()), focus: "KV cache".into(), customPrompt: String::new(), language: "id".into(), count: None, difficulty: None }
     }
 
     /// Membuat output Report, mengambil job-nya, lalu menjalankan job Studio.
@@ -383,6 +438,21 @@ mod tests {
             orders.push([0, 1].map(|index| params["passages"][index]["text"].as_str().unwrap().to_string()));
         }
         assert_eq!(orders[0], [orders[1][1].clone(), orders[1][0].clone()]);
+    }
+
+    /// Isi Flashcards dan Quiz dibersihkan dari penanda sitasi, dan nomor di luar passage dibuang.
+    #[test]
+    fn practiceContentCleansTextAndCitations() {
+        let raw = json!({"questions": [{"prompt": "What does [1] say?", "options": ["A [2]", "B", "C", "D"], "correctIndex": 1,
+            "explanation": "Because [3].", "citations": [3, 9, 0, 3]}]});
+        let (content, numbers) = practiceContent(&raw, 3).unwrap();
+        let question = &content["questions"][0];
+        assert_eq!((question["prompt"].as_str(), question["options"][0].as_str()), (Some("What does say?"), Some("A")));
+        assert_eq!((question["citations"].clone(), numbers), (json!([3]), vec![3]));
+        assert!(practiceContent(&json!({"questions": [{"options": ["A"], "correctIndex": 0}]}), 3).is_err());
+        assert!(practiceContent(&json!({"cards": []}), 3).is_err());
+        let onlyMarker = json!({"questions": [{"prompt": "P", "options": ["[2]", "B", "C", "D"], "correctIndex": 1, "explanation": "E", "citations": []}]});
+        assert!(practiceContent(&onlyMarker, 3).is_err(), "an option made only of a citation marker is rejected");
     }
 
     /// Pembuatan yang dibatalkan menghentikan job tanpa menyimpan.

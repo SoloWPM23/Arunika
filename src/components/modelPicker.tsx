@@ -1,10 +1,10 @@
 // Pemilih model dengan daftar popup, penanda kecocokan memori, dan navigasi keyboard.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../lib/format";
 import type { modelFit, runtimeModel } from "../lib/tauriApi";
 import { Icon } from "./icon";
 import { StatusBadge, type badgeTone } from "./statusBadge";
+import { useListbox } from "./useListbox";
 import styles from "./modelPicker.module.css";
 
 // Warna badge untuk setiap penanda kecocokan.
@@ -35,54 +35,14 @@ export function ModelPicker({
   connected = true,
 }: modelPickerProps) {
   const { t, i18n } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLUListElement>(null);
-  const optionId = useId();
-  const selected = models.find((model) => model.key === value);
-
-  useEffect(() => {
-    if (!open) return;
-    listRef.current?.focus();
-    // Menutup daftar saat klik di luar pemilih.
-    const close = (event: MouseEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
-
-  // Membuka daftar dengan model terpilih sebagai pilihan aktif.
-  const show = () => {
-    if (disabled || models.length === 0) return;
-    setActive(Math.max(0, models.findIndex((model) => model.key === value)));
-    setOpen(true);
-  };
-
-  // Menutup daftar dan melaporkan model baru jika berbeda.
-  const choose = (key: string) => {
-    setOpen(false);
-    if (key !== value) onChange(key);
-  };
-
-  // Membuka daftar dengan panah atas atau bawah.
-  const onTriggerKey = (event: KeyboardEvent) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      show();
-    }
-  };
-
-  // Navigasi daftar dengan panah, Enter, spasi, Escape, dan Tab.
-  const onListKey = (event: KeyboardEvent) => {
-    if (event.key === "ArrowDown") setActive((index) => Math.min(models.length - 1, index + 1));
-    else if (event.key === "ArrowUp") setActive((index) => Math.max(0, index - 1));
-    else if (event.key === "Enter" || event.key === " ") choose(models[active].key);
-    else if (event.key === "Escape" || event.key === "Tab") setOpen(false);
-    else return;
-    event.preventDefault();
-  };
+  const selectedIndex = models.findIndex((model) => model.key === value);
+  const selected = models[selectedIndex];
+  const { open, setOpen, active, setActive, rootRef, listRef, optionId, show, choose, onTriggerKey, onListKey } = useListbox(
+    models.length,
+    selectedIndex,
+    (index) => models[index].key !== value && onChange(models[index].key),
+    disabled,
+  );
 
   // Menyusun keterangan ukuran dan kuantisasi model.
   const meta = (model: runtimeModel) =>
@@ -132,7 +92,7 @@ export function ModelPicker({
               aria-selected={model.key === value}
               className={index === active ? styles.optionActive : styles.option}
               onMouseEnter={() => setActive(index)}
-              onClick={() => choose(model.key)}
+              onClick={() => choose(index)}
             >
               <span className={styles.optionHeader}>
                 <span className={styles.optionName}>{model.displayName}</span>

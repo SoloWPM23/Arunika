@@ -1,4 +1,4 @@
-/* Gaya kartu template di dialog Customize Studio. */
+/* Gaya kartu template dan baris jumlah serta kesulitan di dialog Customize Studio. */
 .formats {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -45,4 +45,10 @@
   border: 1px solid var(--border-default);
   border-radius: 12px;
   color: var(--text-tertiary);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
 }

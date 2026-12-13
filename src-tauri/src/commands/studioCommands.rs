@@ -1,6 +1,7 @@
 //! Command Tauri untuk output Studio, dengan event studioChanged setiap kali output berubah.
 use crate::clock::nowMillis;
 use crate::db::sourceRepository::outputLanguageOf;
+use crate::db::practiceRepository::{self as practice, flashcardState, quizAttempt};
 use crate::db::studioRepository::{self as outputs, studioDetail, studioOptions, studioSummary};
 use crate::{appState, studio, withConnection};
 use serde_json::json;
@@ -53,6 +54,62 @@ pub async fn generateStudio(
     state.jobWake.notify_one();
     emitStudioChanged(&app, &notebookId);
     Ok(created)
+}
+
+/// Mengambil tanda hafal kartu Flashcards.
+#[tauri::command]
+pub async fn getFlashcardStates(state: tauri::State<'_, appState>, outputId: String) -> Result<Vec<flashcardState>, String> {
+    withConnection(&state, |conn, _| practice::flashcardStates(conn, &outputId).map_err(toText))
+}
+
+/// Menandai satu kartu known atau unknown, atau menghapus tandanya, lalu mengembalikan semua tanda.
+#[tauri::command]
+pub async fn setFlashcardState(
+    state: tauri::State<'_, appState>,
+    outputId: String,
+    cardIndex: i64,
+    status: Option<String>,
+) -> Result<Vec<flashcardState>, String> {
+    withConnection(&state, |conn, _| {
+        practice::setFlashcardState(conn, &outputId, cardIndex, status.as_deref(), nowMillis()).map_err(toText)?;
+        practice::flashcardStates(conn, &outputId).map_err(toText)
+    })
+}
+
+/// Menghapus semua tanda hafal Flashcards.
+#[tauri::command]
+pub async fn resetFlashcardStates(state: tauri::State<'_, appState>, outputId: String) -> Result<(), String> {
+    withConnection(&state, |conn, _| practice::resetFlashcards(conn, &outputId).map_err(toText))
+}
+
+/// Mengambil percobaan Quiz, yang terbaru di atas.
+#[tauri::command]
+pub async fn getQuizAttempts(state: tauri::State<'_, appState>, outputId: String) -> Result<Vec<quizAttempt>, String> {
+    withConnection(&state, |conn, _| practice::quizAttempts(conn, &outputId).map_err(toText))
+}
+
+/// Memulai percobaan Quiz baru lalu mengembalikan semua percobaan.
+#[tauri::command]
+pub async fn startQuizAttempt(state: tauri::State<'_, appState>, outputId: String) -> Result<Vec<quizAttempt>, String> {
+    withConnection(&state, |conn, _| {
+        practice::startQuizAttempt(conn, &outputId, &uuid::Uuid::now_v7().to_string(), nowMillis()).map_err(toText)?;
+        practice::quizAttempts(conn, &outputId).map_err(toText)
+    })
+}
+
+/// Menyimpan jawaban satu soal lalu mengembalikan semua percobaan.
+#[tauri::command]
+pub async fn answerQuizQuestion(
+    state: tauri::State<'_, appState>,
+    outputId: String,
+    attemptId: String,
+    questionIndex: i64,
+    selectedIndex: i64,
+) -> Result<Vec<quizAttempt>, String> {
+    withConnection(&state, |conn, _| {
+        practice::answerQuiz(conn, &attemptId, questionIndex, selectedIndex, nowMillis()).map_err(toText)?;
+        practice::quizAttempts(conn, &outputId).map_err(toText)
+    })
 }
 
 /// Mengambil daftar output Studio notebook.
@@ -154,7 +211,7 @@ mod tests {
     /// Markdown ekspor mencantumkan sumber yang dikutip dalam bahasa laporan.
     #[test]
     fn exportedMarkdownListsTheCitedSourcesInTheReportLanguage() {
-        let options = studioOptions { template: Some("briefingDoc".into()), focus: String::new(), customPrompt: String::new(), language: "id".into() };
+        let options = studioOptions { template: Some("briefingDoc".into()), focus: String::new(), customPrompt: String::new(), language: "id".into(), count: None, difficulty: None };
         let detail = studioDetail {
             summary: studioSummary {
                 id: "o1".into(),

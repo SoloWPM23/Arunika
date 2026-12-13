@@ -121,7 +121,8 @@ describe("CustomizeDialog", () => {
     const generate = screen.getByRole("button", { name: "Generate" });
     expect(generate).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Describe the report"), { target: { value: "Compare runtimes" } });
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "id" } });
+    fireEvent.click(screen.getByRole("button", { name: "Language" }));
+    fireEvent.click(screen.getByRole("option", { name: "Indonesian" }));
     await act(async () => fireEvent.click(generate));
     expect(api.generateStudio).toHaveBeenCalledWith("n1", "report", {
       template: "custom",

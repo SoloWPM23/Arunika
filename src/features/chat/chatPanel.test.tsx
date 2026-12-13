@@ -176,6 +176,22 @@ describe("ChatPanel", () => {
     expect(screen.getByText("Ask a question about your selected sources.")).toBeInTheDocument();
   });
 
+  it("sends a queued question once, or fills the composer while an answer is running", async () => {
+    const ask = scriptedAsk();
+    const element = (queued: { id: number; text: string } | null) => (
+      <ChatPanel className="" notebookId="n1" usableSourceCount={3} modelName={(key) => key} onOpenCitation={vi.fn()} savedMessageIds={new Set()} queuedQuestion={queued} />
+    );
+    const { rerender } = render(element(null));
+    await act(async () => rerender(element({ id: 1, text: "Explain this card" })));
+    expect(api.askQuestion).toHaveBeenCalledWith("n1", "Explain this card", expect.any(Function));
+    await act(async () => rerender(element({ id: 1, text: "Explain this card" })));
+    expect(api.askQuestion).toHaveBeenCalledTimes(1);
+    await act(async () => rerender(element({ id: 2, text: "Explain this question" })));
+    expect(api.askQuestion).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("textbox")).toHaveValue("Explain this question");
+    await ask.finish();
+  });
+
   it("needs at least one ready selected source (CHT-02)", async () => {
     renderPanel(0);
     const input = await screen.findByLabelText("Ask about your sources...");

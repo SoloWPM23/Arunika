@@ -1,14 +1,14 @@
 // Viewer Report di panel tengah: chip format, judul, meta, isi bersitasi, Copy, Export, ganti nama, dan hapus.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/button";
 import { Icon } from "../../components/icon";
 import { LockedFeature } from "../../components/lockedFeature";
-import { Modal } from "../../components/modal";
 import { formatRelativeDay } from "../../lib/format";
 import { tauriApi, type chatCitation, type reportTemplate, type studioDetail } from "../../lib/tauriApi";
 import { ReportDocument } from "./reportDocument";
-import styles from "./reportView.module.css";
+import { StudioOutputMenu } from "./studioOutputMenu";
+import styles from "./studioView.module.css";
 
 // Chip template yang bisa dipilih.
 const chips: reportTemplate[] = ["custom", "briefingDoc", "studyGuide"];
@@ -32,10 +32,6 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     tauriApi
@@ -43,16 +39,6 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
       .then(setDetail)
       .catch((reason) => setError(String(reason)));
   }, [outputId]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    // Menutup menu saat klik di luar menu.
-    const close = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [menuOpen]);
 
   // Menyalin Markdown laporan dan menampilkan tanda Copied sebentar.
   const copy = async () => {
@@ -67,28 +53,6 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
     try {
       const path = await tauriApi.exportReportMarkdown(outputId);
       if (path) setNotice(t("studio.exported", { path }));
-    } catch (reason) {
-      setNotice(String(reason));
-    }
-  };
-
-  // Mengganti judul laporan.
-  const rename = async (title: string) => {
-    setRenaming(null);
-    try {
-      await tauriApi.renameStudioOutput(outputId, title);
-      setDetail((current) => current && { ...current, title: title.trim() });
-    } catch (reason) {
-      setNotice(String(reason));
-    }
-  };
-
-  // Menghapus laporan lalu menutup viewer.
-  const remove = async () => {
-    setDeleting(false);
-    try {
-      await tauriApi.deleteStudioOutput(outputId);
-      onClose();
     } catch (reason) {
       setNotice(String(reason));
     }
@@ -111,36 +75,14 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
         <Button icon="download" disabled={!detail} onClick={() => void exportFile()}>
           {t("studio.export")}
         </Button>
-        <div className={styles.menuAnchor} ref={menuRef}>
-          <IconButton icon="more" label={t("studio.actions")} aria-expanded={menuOpen} disabled={!detail} onClick={() => setMenuOpen((open) => !open)} />
-          {menuOpen && detail && (
-            <div role="menu" className={styles.menu}>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setRenaming(detail.title);
-                }}
-              >
-                <Icon name="edit" size={16} />
-                {t("studio.rename")}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className={styles.menuDanger}
-                onClick={() => {
-                  setMenuOpen(false);
-                  setDeleting(true);
-                }}
-              >
-                <Icon name="trash" size={16} />
-                {t("studio.delete")}
-              </button>
-            </div>
-          )}
-        </div>
+        <StudioOutputMenu
+          outputId={outputId}
+          kind="report"
+          title={detail?.title ?? null}
+          onRenamed={(title) => setDetail((current) => current && { ...current, title })}
+          onDeleted={onClose}
+          onError={setNotice}
+        />
       </div>
 
       <div className={styles.formats}>
@@ -189,46 +131,6 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
           </>
         )}
       </div>
-
-      {renaming !== null && (
-        <Modal
-          title={t("studio.renameTitle")}
-          onClose={() => setRenaming(null)}
-          actions={
-            <>
-              <Button variant="ghost" onClick={() => setRenaming(null)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="primary" disabled={!renaming.trim()} onClick={() => void rename(renaming)}>
-                {t("common.save")}
-              </Button>
-            </>
-          }
-        >
-          <label className={styles.fieldLabel} htmlFor="studioTitle">
-            {t("studio.renameLabel")}
-          </label>
-          <input id="studioTitle" className={styles.input} value={renaming} maxLength={200} onChange={(event) => setRenaming(event.target.value)} />
-        </Modal>
-      )}
-      {deleting && detail && (
-        <Modal
-          title={t("studio.deleteTitle")}
-          onClose={() => setDeleting(false)}
-          actions={
-            <>
-              <Button variant="ghost" onClick={() => setDeleting(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="danger" icon="trash" onClick={() => void remove()}>
-                {t("studio.delete")}
-              </Button>
-            </>
-          }
-        >
-          <p>{t("studio.deleteBody", { title: detail.title })}</p>
-        </Modal>
-      )}
     </>
   );
 }

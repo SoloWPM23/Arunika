@@ -1,0 +1,335 @@
+/* Gaya viewer Flashcards dan Quiz: header dua baris, progres, kartu, opsi soal, dan ringkasan. */
+.headerText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.headerTitle {
+  font: var(--text-h3);
+}
+
+.headerMeta {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font: var(--text-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 0;
+  padding: var(--space-8) var(--space-6);
+  overflow-y: auto;
+  background: var(--bg-canvas);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: 100%;
+  max-width: 600px;
+  margin: auto 0;
+}
+
+.progressLabel {
+  color: var(--text-secondary);
+  font: var(--text-label);
+}
+
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+}
+
+.barValue {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent-default);
+  transition: width 160ms ease;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 320px;
+  padding: var(--space-10) var(--space-8);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface);
+  text-align: center;
+  box-shadow: 0 1px 2px var(--shadow-raised);
+}
+
+.side {
+  color: var(--accent-default);
+  font: var(--text-label);
+}
+
+.cardText {
+  margin: 0;
+  font: var(--text-h1);
+}
+
+.answerText {
+  margin: 0;
+  font: var(--text-body-large);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font: var(--text-body);
+}
+
+.keycap {
+  padding: 2px var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  font: var(--text-label);
+}
+
+.marks {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  display: flex;
+  gap: var(--space-1);
+}
+
+.mark,
+.markActive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.mark:hover {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.markActive {
+  border-color: var(--border-default);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+}
+
+.mark:focus-visible,
+.markActive:focus-visible,
+.option:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+}
+
+.prompt {
+  margin: 0;
+  font: var(--text-h2);
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option,
+.optionCorrect,
+.optionWrong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 52px;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: var(--text-body-strong);
+  text-align: left;
+}
+
+.option:not(:disabled) {
+  cursor: pointer;
+}
+
+.option:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+.optionCorrect {
+  border: 2px solid var(--status-success);
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  background: var(--status-success-subtle);
+}
+
+.optionWrong {
+  border: 2px solid var(--status-danger);
+  padding: calc(var(--space-3) - 1px) calc(var(--space-4) - 1px);
+  background: var(--status-danger-subtle);
+}
+
+.letter {
+  flex-shrink: 0;
+  width: 16px;
+  color: var(--text-tertiary);
+  font: var(--text-label);
+}
+
+.optionText {
+  flex: 1;
+}
+
+.verdictCorrect,
+.verdictWrong {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: var(--text-label);
+}
+
+.verdictCorrect {
+  color: var(--status-success);
+}
+
+.verdictWrong {
+  color: var(--status-danger);
+}
+
+.why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.whyLabel {
+  color: var(--text-secondary);
+  font: var(--text-label);
+}
+
+.whyText {
+  margin: 0;
+  font: var(--text-body);
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.score {
+  margin: 0;
+  font: var(--text-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.sectionLabel {
+  margin: 0;
+  color: var(--text-secondary);
+  font: var(--text-label);
+}
+
+.missed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.missedItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.missedPrompt {
+  font: var(--text-body-strong);
+}
+
+.missedLine {
+  color: var(--text-secondary);
+  font: var(--text-body);
+}
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.empty {
+  color: var(--text-secondary);
+  font: var(--text-body);
+  text-align: center;
+}
+
+.error {
+  color: var(--status-danger);
+  font: var(--text-body);
+}

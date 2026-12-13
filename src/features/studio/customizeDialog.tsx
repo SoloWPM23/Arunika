@@ -1,11 +1,12 @@
-// Dialog Customize output Studio: format Report, bahasa, dan fokus atau deskripsi laporan kustom.
+// Dialog Customize output Studio: format Report atau jumlah dan kesulitan, bahasa, dan fokus atau deskripsi laporan kustom.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
 import { Icon } from "../../components/icon";
 import { LockedFeature } from "../../components/lockedFeature";
 import { Modal } from "../../components/modal";
-import { tauriApi, type reportTemplate, type studioOptions, type studioType, type uiLanguage } from "../../lib/tauriApi";
+import { SelectMenu } from "../../components/selectMenu";
+import { tauriApi, type difficulty, type itemCount, type reportTemplate, type studioOptions, type studioType, type uiLanguage } from "../../lib/tauriApi";
 import formStyles from "../chat/configureChatDialog.module.css";
 import styles from "./customizeDialog.module.css";
 
@@ -20,6 +21,10 @@ const languages: { value: uiLanguage; key: string }[] = [
   { value: "en", key: "En" },
   { value: "id", key: "Id" },
 ];
+// Tingkat jumlah item Flashcards dan Quiz.
+const counts: itemCount[] = ["fewer", "standard", "more"];
+// Tingkat kesulitan Flashcards dan Quiz.
+const difficulties: difficulty[] = ["easy", "medium", "hard"];
 
 type customizeDialogProps = {
   notebookId: string;
@@ -45,6 +50,7 @@ export function CustomizeDialog({ notebookId, kind, initialTemplate, withoutGuid
   }, [notebookId, kind, initialTemplate]);
 
   const custom = options?.template === "custom";
+  const practice = kind === "flashcards" || kind === "quiz";
   const missingDescription = custom && !options?.customPrompt.trim();
 
   // Membuat output dengan pilihan saat ini lalu menutup dialog.
@@ -79,50 +85,90 @@ export function CustomizeDialog({ notebookId, kind, initialTemplate, withoutGuid
     >
       {options && (
         <div className={formStyles.form}>
-          <fieldset className={formStyles.group}>
-            <legend className={formStyles.label}>{t("studio.format")}</legend>
-            <div className={styles.formats}>
-              {templates.map((template) => (
-                <label key={template} className={options.template === template ? styles.formatActive : styles.format}>
-                  <input
-                    type="radio"
-                    name={templateGroup}
-                    className={styles.hiddenRadio}
-                    checked={options.template === template}
-                    onChange={() => setOptions({ ...options, template })}
-                  />
-                  <span className={formStyles.cardTitle}>{t(`studio.template.${template}`)}</span>
-                  <span className={formStyles.cardDetail}>{t(`studio.templateDetail.${template}`)}</span>
-                </label>
-              ))}
-              {lockedTemplates.map((template) => (
-                <LockedFeature key={template}>
-                  <span className={styles.formatLocked}>
+          {kind === "report" && (
+            <fieldset className={formStyles.group}>
+              <legend className={formStyles.label}>{t("studio.format")}</legend>
+              <div className={styles.formats}>
+                {templates.map((template) => (
+                  <label key={template} className={options.template === template ? styles.formatActive : styles.format}>
+                    <input
+                      type="radio"
+                      name={templateGroup}
+                      className={styles.hiddenRadio}
+                      checked={options.template === template}
+                      onChange={() => setOptions({ ...options, template })}
+                    />
                     <span className={formStyles.cardTitle}>{t(`studio.template.${template}`)}</span>
-                    <Icon name="lock" size={16} />
-                  </span>
-                </LockedFeature>
-              ))}
-            </div>
-          </fieldset>
-
-          <label className={formStyles.group}>
-            <span className={formStyles.label}>{t("studio.language")}</span>
-            <span className={formStyles.select}>
-              <Icon name="languages" size={18} />
-              <select value={options.language} onChange={(event) => setOptions({ ...options, language: event.target.value as uiLanguage })}>
-                {languages.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(`studio.language${option.key}`)}
-                  </option>
+                    <span className={formStyles.cardDetail}>{t(`studio.templateDetail.${template}`)}</span>
+                  </label>
                 ))}
-              </select>
-              <Icon name="chevronDown" size={18} />
-            </span>
-          </label>
+                {lockedTemplates.map((template) => (
+                  <LockedFeature key={template}>
+                    <span className={styles.formatLocked}>
+                      <span className={formStyles.cardTitle}>{t(`studio.template.${template}`)}</span>
+                      <Icon name="lock" size={16} />
+                    </span>
+                  </LockedFeature>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {practice && (
+            <div className={styles.pair}>
+              <div className={formStyles.group}>
+                <span className={formStyles.label} id="studioCount">
+                  {t(`studio.count.${kind}`)}
+                </span>
+                <div role="radiogroup" aria-labelledby="studioCount" className={formStyles.segmented}>
+                  {counts.map((count) => (
+                    <button
+                      key={count}
+                      type="button"
+                      role="radio"
+                      aria-checked={(options.count ?? "standard") === count}
+                      className={(options.count ?? "standard") === count ? formStyles.segmentActive : formStyles.segment}
+                      onClick={() => setOptions({ ...options, count })}
+                    >
+                      {t(`studio.countOption.${count}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={formStyles.group}>
+                <span className={formStyles.label} id="studioDifficulty">
+                  {t("studio.difficulty")}
+                </span>
+                <div role="radiogroup" aria-labelledby="studioDifficulty" className={formStyles.segmented}>
+                  {difficulties.map((level) => (
+                    <button
+                      key={level}
+                      type="button"
+                      role="radio"
+                      aria-checked={(options.difficulty ?? "medium") === level}
+                      className={(options.difficulty ?? "medium") === level ? formStyles.segmentActive : formStyles.segment}
+                      onClick={() => setOptions({ ...options, difficulty: level })}
+                    >
+                      {t(`studio.difficultyOption.${level}`)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className={formStyles.group}>
+            <span className={formStyles.label}>{t("studio.language")}</span>
+            <SelectMenu
+              label={t("studio.language")}
+              icon="languages"
+              options={languages.map((option) => ({ value: option.value, label: t(`studio.language${option.key}`) }))}
+              value={options.language}
+              onChange={(language) => setOptions({ ...options, language })}
+            />
+          </div>
 
           <label className={formStyles.custom}>
-            <span className={formStyles.label}>{custom ? t("studio.customLabel") : t("studio.focusLabel")}</span>
+            <span className={formStyles.label}>{custom ? t("studio.customLabel") : t(practice ? "studio.focusLabelPractice" : "studio.focusLabel")}</span>
             <textarea
               rows={3}
               maxLength={custom ? 2000 : 500}

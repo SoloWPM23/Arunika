@@ -137,13 +137,28 @@ export type chatStatus = "streaming" | "complete" | "cancelled" | "failed" | "no
 export type studioType = "report" | "flashcards" | "quiz" | "mindMap";
 export type reportTemplate = "briefingDoc" | "studyGuide" | "custom";
 export type studioStatus = "queued" | "running" | "ready" | "failed" | "cancelled";
+export type itemCount = "fewer" | "standard" | "more";
+export type difficulty = "easy" | "medium" | "hard";
 
-// Pilihan Customize output Studio; template hanya untuk Report.
+// Satu kartu Flashcards dengan nomor sitasi passage.
+export type flashcardItem = { question: string; answer: string; citations: number[] };
+// Satu soal Quiz empat opsi dengan nomor sitasi passage.
+export type quizItem = { prompt: string; options: string[]; correctIndex: number; explanation: string; citations: number[] };
+// Tanda hafal satu kartu.
+export type flashcardState = { cardIndex: number; status: "known" | "unknown" };
+// Jawaban satu soal dalam percobaan.
+export type quizAnswer = { questionIndex: number; selectedIndex: number; isCorrect: boolean };
+// Satu percobaan Quiz beserta jawaban dan skornya.
+export type quizAttempt = { id: string; startedAt: number; completedAt: number | null; score: number; answers: quizAnswer[] };
+
+// Pilihan Customize output Studio; template untuk Report, jumlah dan kesulitan untuk Flashcards dan Quiz.
 export type studioOptions = {
   template?: reportTemplate;
   focus: string;
   customPrompt: string;
   language: uiLanguage;
+  count?: itemCount;
+  difficulty?: difficulty;
 };
 
 // Ringkasan output Studio beserta progres job-nya.
@@ -300,6 +315,14 @@ export const tauriApi = {
   deleteStudioOutput: (outputId: string) => invoke<void>("deleteStudioOutput", { outputId }),
   getReportMarkdown: (outputId: string) => invoke<string>("getReportMarkdown", { outputId }),
   exportReportMarkdown: (outputId: string) => invoke<string | null>("exportReportMarkdown", { outputId }),
+  getFlashcardStates: (outputId: string) => invoke<flashcardState[]>("getFlashcardStates", { outputId }),
+  setFlashcardState: (outputId: string, cardIndex: number, status: flashcardState["status"] | null) =>
+    invoke<flashcardState[]>("setFlashcardState", { outputId, cardIndex, status }),
+  resetFlashcardStates: (outputId: string) => invoke<void>("resetFlashcardStates", { outputId }),
+  getQuizAttempts: (outputId: string) => invoke<quizAttempt[]>("getQuizAttempts", { outputId }),
+  startQuizAttempt: (outputId: string) => invoke<quizAttempt[]>("startQuizAttempt", { outputId }),
+  answerQuizQuestion: (outputId: string, attemptId: string, questionIndex: number, selectedIndex: number) =>
+    invoke<quizAttempt[]>("answerQuizQuestion", { outputId, attemptId, questionIndex, selectedIndex }),
   onStudioChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
     listen<{ notebookId: string }>("studioChanged", (event) => handler(event.payload.notebookId)),
   onNotesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>

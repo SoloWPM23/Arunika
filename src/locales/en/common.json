@@ -162,22 +162,45 @@
     "meta_other": "Generated from {{count}} sources by {{model}} · {{date}} · {{minutes}} min read",
     "actions": "More actions",
     "rename": "Rename",
-    "renameTitle": "Rename report",
+    "renameTitle": "Rename {{name}}",
     "renameLabel": "Title",
     "delete": "Delete",
-    "deleteTitle": "Delete report?",
+    "deleteTitle": "Delete {{name}}?",
     "deleteBody": "\"{{title}}\" will be deleted. The sources it was made from stay in Sources.",
     "error": {
       "noUsableSources": "None of the selected sources has finished processing.",
       "runtimeUnavailable": "LM Studio could not be reached.",
-      "emptyOutput": "The model returned an empty report."
+      "emptyOutput": "The model returned an empty report.",
+      "invalidStructuredOutput": "The model returned an invalid format three times. Try again or pick a smaller number of items."
     },
     "typeName": {
       "report": "Report",
       "flashcards": "Flashcards",
       "quiz": "Quiz",
       "mindMap": "Mind Map"
-    }
+    },
+    "customizeAction": "Customize",
+    "count": {
+      "flashcards": "Number of cards",
+      "quiz": "Number of questions"
+    },
+    "countOption": {
+      "fewer": "Fewer",
+      "standard": "Standard",
+      "more": "More"
+    },
+    "difficulty": "Difficulty",
+    "difficultyOption": {
+      "easy": "Easy",
+      "medium": "Medium",
+      "hard": "Hard"
+    },
+    "difficultyLabel": {
+      "easy": "Easy difficulty",
+      "medium": "Medium difficulty",
+      "hard": "Hard difficulty"
+    },
+    "focusLabelPractice": "Which topic should it cover? (optional)"
   },
   "settings": {
     "title": "Settings",
@@ -444,5 +467,48 @@
       "closingData": "Saving your data",
       "done": "Closing"
     }
+  },
+  "flashcards": {
+    "meta_one": "{{cards}} cards · {{difficulty}} · From {{count}} source · {{known}} known",
+    "meta_other": "{{cards}} cards · {{difficulty}} · From {{count}} sources · {{known}} known",
+    "cardOf": "Card {{current}} of {{total}}",
+    "question": "Question",
+    "answer": "Answer",
+    "flipBefore": "Press",
+    "flipAfter": "to flip the card",
+    "previous": "Previous",
+    "next": "Next",
+    "reveal": "Reveal answer",
+    "showQuestion": "Show question",
+    "explain": "Explain this in chat",
+    "explainPrompt": "Explain this flashcard in more depth.\nQuestion: {{question}}\nAnswer: {{answer}}",
+    "markKnown": "Mark as known",
+    "markUnknown": "Mark as not known yet",
+    "reviewUnknown": "Review not known ({{count}})",
+    "showAll": "Show all cards",
+    "shuffle": "Shuffle cards",
+    "originalOrder": "Original order",
+    "resetProgress": "Reset progress",
+    "nothingToReview": "No cards left to review."
+  },
+  "quiz": {
+    "meta": "{{count}} questions · {{difficulty}} · Score so far {{score}}/{{answered}}",
+    "questionOf": "Question {{current}} of {{total}}",
+    "correct": "Correct",
+    "incorrect": "Incorrect",
+    "why": "Why",
+    "next": "Next question",
+    "seeResults": "See results",
+    "explain": "Explain in chat",
+    "explainPrompt": "Explain this quiz question in more depth.\nQuestion: {{question}}\nCorrect answer: {{answer}}\nExplanation: {{explanation}}",
+    "resultTitle": "Your score",
+    "result": "{{score}} of {{total}} correct",
+    "allCorrect": "You answered every question correctly.",
+    "missed": "Questions you missed",
+    "yourAnswer": "Your answer: {{answer}}",
+    "correctAnswer": "Correct answer: {{answer}}",
+    "history": "Previous attempts",
+    "attempt": "{{date}} · {{score}}/{{total}}",
+    "retake": "Retake quiz"
   }
 }

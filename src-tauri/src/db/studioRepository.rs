@@ -12,6 +12,10 @@ use serde_json::Value;
 pub const studioTypes: [&str; 4] = ["report", "flashcards", "quiz", "mindMap"];
 /// Template Report.
 const reportTemplates: [&str; 3] = ["briefingDoc", "studyGuide", "custom"];
+/// Tingkat jumlah item Flashcards dan Quiz.
+const itemCounts: [&str; 3] = ["fewer", "standard", "more"];
+/// Tingkat kesulitan Flashcards dan Quiz.
+const difficulties: [&str; 3] = ["easy", "medium", "hard"];
 /// Panjang maksimum fokus Customize.
 pub const maxFocusLength: usize = 500;
 /// Panjang maksimum deskripsi laporan kustom.
@@ -31,6 +35,10 @@ pub struct studioOptions {
     #[serde(default)]
     pub customPrompt: String,
     pub language: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difficulty: Option<String>,
 }
 
 /// Ringkasan output Studio untuk daftar dan kartu.
@@ -91,6 +99,14 @@ pub fn validateOptions(kind: &str, options: &studioOptions) -> Result<Option<Str
     if tooLong(&options.focus, maxFocusLength) {
         return Err(dbError::invalid(format!("focus must be at most {maxFocusLength} characters")));
     }
+    if kind == "flashcards" || kind == "quiz" {
+        if !options.count.as_deref().is_none_or(|count| itemCounts.contains(&count)) {
+            return Err(dbError::invalid("unsupported item count".into()));
+        }
+        if !options.difficulty.as_deref().is_none_or(|difficulty| difficulties.contains(&difficulty)) {
+            return Err(dbError::invalid("unsupported difficulty".into()));
+        }
+    }
     if kind != "report" {
         return Ok(None);
     }
@@ -104,13 +120,16 @@ pub fn validateOptions(kind: &str, options: &studioOptions) -> Result<Option<Str
     Ok(Some(template.to_string()))
 }
 
-/// Pilihan bawaan: Briefing doc dengan bahasa output notebook.
+/// Pilihan bawaan: Briefing doc, atau jumlah standar dan kesulitan sedang, dengan bahasa output notebook.
 pub fn defaultOptions(kind: &str, language: &str) -> studioOptions {
+    let practice = kind == "flashcards" || kind == "quiz";
     studioOptions {
         template: (kind == "report").then(|| "briefingDoc".to_string()),
         focus: String::new(),
         customPrompt: String::new(),
         language: language.to_string(),
+        count: practice.then(|| "standard".to_string()),
+        difficulty: practice.then(|| "medium".to_string()),
     }
 }
 
@@ -164,7 +183,8 @@ pub fn createOutput(
 
 /// Kolom ringkasan output beserta progres job dan jumlah sumber.
 const summaryColumns: &str = "o.id, o.notebookId, o.type, o.subtype, o.title, o.status, o.options, j.progress, j.progressLabel,
-     o.errorKind, o.errorMessage, o.modelId, substr(coalesce(o.contentMarkdown, ''), 1, 400),
+     o.errorKind, o.errorMessage, o.modelId, substr(coalesce(o.contentMarkdown, json_extract(o.contentJson, '$.cards[0].question'),
+       json_extract(o.contentJson, '$.questions[0].prompt'), ''), 1, 400),
      (SELECT count(*) FROM studioOutputSources x WHERE x.studioOutputId = o.id), o.createdAt, o.completedAt";
 
 /// Join ke job aktif terakhir milik output.
@@ -428,7 +448,7 @@ mod tests {
 
     /// Pilihan Report dengan template tertentu.
     fn report(template: &str) -> studioOptions {
-        studioOptions { template: Some(template.into()), focus: String::new(), customPrompt: String::new(), language: "en".into() }
+        studioOptions { template: Some(template.into()), focus: String::new(), customPrompt: String::new(), language: "en".into(), count: None, difficulty: None }
     }
 
     /// Pilihan divalidasi per tipe.
@@ -442,6 +462,10 @@ mod tests {
         assert!(validateOptions("podcast", &report("briefingDoc")).is_err());
         assert!(validateOptions("report", &studioOptions { language: "fr".into(), ..report("briefingDoc") }).is_err());
         assert_eq!(validateOptions("quiz", &defaultOptions("quiz", "id")).unwrap(), None);
+        let quiz = defaultOptions("quiz", "id");
+        assert_eq!((quiz.count.as_deref(), quiz.difficulty.as_deref()), (Some("standard"), Some("medium")));
+        assert!(validateOptions("flashcards", &studioOptions { count: Some("huge".into()), ..quiz.clone() }).is_err());
+        assert!(validateOptions("quiz", &studioOptions { difficulty: Some("extreme".into()), ..quiz }).is_err());
     }
 
     /// Preset menyimpan Customize terakhir per tipe.

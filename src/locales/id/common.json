@@ -158,22 +158,45 @@
     "meta_other": "Dibuat dari {{count}} sumber oleh {{model}} · {{date}} · {{minutes}} menit baca",
     "actions": "Aksi lain",
     "rename": "Ganti nama",
-    "renameTitle": "Ganti nama laporan",
+    "renameTitle": "Ganti nama {{name}}",
     "renameLabel": "Judul",
     "delete": "Hapus",
-    "deleteTitle": "Hapus laporan?",
+    "deleteTitle": "Hapus {{name}}?",
     "deleteBody": "\"{{title}}\" akan dihapus. Sumber yang dipakai untuk membuatnya tetap ada di Sumber.",
     "error": {
       "noUsableSources": "Belum ada sumber terpilih yang selesai diproses.",
       "runtimeUnavailable": "LM Studio tidak bisa dihubungi.",
-      "emptyOutput": "Model mengembalikan laporan kosong."
+      "emptyOutput": "Model mengembalikan laporan kosong.",
+      "invalidStructuredOutput": "Model tiga kali mengembalikan format yang tidak valid. Coba lagi atau pilih jumlah item yang lebih sedikit."
     },
     "typeName": {
       "report": "Laporan",
       "flashcards": "Flashcards",
       "quiz": "Kuis",
       "mindMap": "Mind Map"
-    }
+    },
+    "customizeAction": "Sesuaikan",
+    "count": {
+      "flashcards": "Jumlah kartu",
+      "quiz": "Jumlah soal"
+    },
+    "countOption": {
+      "fewer": "Sedikit",
+      "standard": "Standar",
+      "more": "Banyak"
+    },
+    "difficulty": "Tingkat kesulitan",
+    "difficultyOption": {
+      "easy": "Mudah",
+      "medium": "Sedang",
+      "hard": "Sulit"
+    },
+    "difficultyLabel": {
+      "easy": "Kesulitan mudah",
+      "medium": "Kesulitan sedang",
+      "hard": "Kesulitan sulit"
+    },
+    "focusLabelPractice": "Topik apa yang dibahas? (opsional)"
   },
   "settings": {
     "title": "Pengaturan",
@@ -435,5 +458,48 @@
       "closingData": "Menyimpan data",
       "done": "Menutup"
     }
+  },
+  "flashcards": {
+    "meta_one": "{{cards}} kartu · {{difficulty}} · Dari {{count}} sumber · {{known}} hafal",
+    "meta_other": "{{cards}} kartu · {{difficulty}} · Dari {{count}} sumber · {{known}} hafal",
+    "cardOf": "Kartu {{current}} dari {{total}}",
+    "question": "Pertanyaan",
+    "answer": "Jawaban",
+    "flipBefore": "Tekan",
+    "flipAfter": "untuk membalik kartu",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "reveal": "Lihat jawaban",
+    "showQuestion": "Lihat pertanyaan",
+    "explain": "Jelaskan di chat",
+    "explainPrompt": "Jelaskan kartu ini lebih dalam.\nPertanyaan: {{question}}\nJawaban: {{answer}}",
+    "markKnown": "Tandai sudah hafal",
+    "markUnknown": "Tandai belum hafal",
+    "reviewUnknown": "Ulangi yang belum hafal ({{count}})",
+    "showAll": "Tampilkan semua kartu",
+    "shuffle": "Acak urutan",
+    "originalOrder": "Urutan asli",
+    "resetProgress": "Reset progres",
+    "nothingToReview": "Tidak ada kartu yang perlu diulang."
+  },
+  "quiz": {
+    "meta": "{{count}} soal · {{difficulty}} · Skor sementara {{score}}/{{answered}}",
+    "questionOf": "Soal {{current}} dari {{total}}",
+    "correct": "Benar",
+    "incorrect": "Salah",
+    "why": "Alasannya",
+    "next": "Soal berikutnya",
+    "seeResults": "Lihat hasil",
+    "explain": "Jelaskan di chat",
+    "explainPrompt": "Jelaskan soal kuis ini lebih dalam.\nSoal: {{question}}\nJawaban benar: {{answer}}\nPenjelasan: {{explanation}}",
+    "resultTitle": "Skor Anda",
+    "result": "{{score}} dari {{total}} benar",
+    "allCorrect": "Semua soal dijawab benar.",
+    "missed": "Soal yang salah",
+    "yourAnswer": "Jawaban Anda: {{answer}}",
+    "correctAnswer": "Jawaban benar: {{answer}}",
+    "history": "Percobaan sebelumnya",
+    "attempt": "{{date}} · {{score}}/{{total}}",
+    "retake": "Ulangi kuis"
   }
 }

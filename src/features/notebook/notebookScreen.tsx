@@ -22,6 +22,8 @@ import { AddSourcesDialog } from "../sources/addSourcesDialog";
 import { SourceList } from "../sources/sourceList";
 import { SourceViewer } from "../sources/sourceViewer";
 import { CustomizeDialog } from "../studio/customizeDialog";
+import { FlashcardsView } from "../studio/flashcardsView";
+import { QuizView } from "../studio/quizView";
 import { ReportView } from "../studio/reportView";
 import { StudioOutputCard } from "../studio/studioOutputCard";
 import styles from "./notebookScreen.module.css";
@@ -43,7 +45,7 @@ export const studioTiles: studioTile[] = [
 ];
 
 // Tipe Studio yang sudah bisa dibuat.
-const availableStudio: studioType[] = ["report"];
+const availableStudio: studioType[] = ["report", "flashcards", "quiz"];
 
 type studioTileProps = {
   tile: studioTile;
@@ -132,6 +134,7 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const [outputs, setOutputs] = useState<studioSummary[]>([]);
   const [openOutput, setOpenOutput] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState<{ kind: studioType; template?: reportTemplate } | null>(null);
+  const [queuedQuestion, setQueuedQuestion] = useState<{ id: number; text: string } | null>(null);
 
   // Memuat ulang daftar sumber.
   const refresh = useCallback(() => {
@@ -221,6 +224,12 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const studioBlocked = usableSourceCount + withoutGuide === 0 ? t("studio.noSources") : null;
   const shownOutput = outputs.find((output) => output.id === openOutput && output.status === "ready");
 
+  // Menutup viewer Studio lalu mengirim pertanyaan penjelasan ke chat.
+  const explainInChat = (text: string) => {
+    setOpenOutput(null);
+    setQueuedQuestion((current) => ({ id: (current?.id ?? 0) + 1, text }));
+  };
+
   // Membuka sumber di viewer tanpa sorotan.
   const openSource = (sourceId: string | null) => {
     setCited(null);
@@ -294,15 +303,37 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
       </section>
 
       {shownOutput && (
-        <section className={styles.panel} aria-label={t("studio.reports")}>
-          <ReportView
-            key={shownOutput.id}
-            outputId={shownOutput.id}
-            modelName={modelName}
-            onClose={() => setOpenOutput(null)}
-            onOpenCitation={openCitation}
-            onCustomize={(template) => setCustomizing({ kind: "report", template })}
-          />
+        <section className={styles.panel} aria-label={t(`studio.typeName.${shownOutput.type}`)}>
+          {shownOutput.type === "report" && (
+            <ReportView
+              key={shownOutput.id}
+              outputId={shownOutput.id}
+              modelName={modelName}
+              onClose={() => setOpenOutput(null)}
+              onOpenCitation={openCitation}
+              onCustomize={(template) => setCustomizing({ kind: "report", template })}
+            />
+          )}
+          {shownOutput.type === "flashcards" && (
+            <FlashcardsView
+              key={shownOutput.id}
+              outputId={shownOutput.id}
+              onClose={() => setOpenOutput(null)}
+              onOpenCitation={openCitation}
+              onCustomize={() => setCustomizing({ kind: "flashcards" })}
+              onExplain={explainInChat}
+            />
+          )}
+          {shownOutput.type === "quiz" && (
+            <QuizView
+              key={shownOutput.id}
+              outputId={shownOutput.id}
+              onClose={() => setOpenOutput(null)}
+              onOpenCitation={openCitation}
+              onCustomize={() => setCustomizing({ kind: "quiz" })}
+              onExplain={explainInChat}
+            />
+          )}
         </section>
       )}
       <ChatPanel
@@ -312,6 +343,7 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
         modelName={modelName}
         onOpenCitation={openCitation}
         savedMessageIds={savedMessageIds}
+        queuedQuestion={queuedQuestion}
       />
 
       <section className={styles.panel} aria-label={t("notebook.studio")}>

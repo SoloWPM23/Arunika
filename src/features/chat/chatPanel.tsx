@@ -20,6 +20,7 @@ type chatPanelProps = {
   modelName: (modelId: string) => string;
   onOpenCitation: (citation: chatCitation) => void;
   savedMessageIds: ReadonlySet<string>;
+  queuedQuestion?: { id: number; text: string } | null;
 };
 
 // Mengambil teks jawaban tanpa penanda sitasi untuk Copy.
@@ -37,6 +38,7 @@ export function ChatPanel({
   modelName,
   onOpenCitation,
   savedMessageIds,
+  queuedQuestion,
 }: chatPanelProps) {
   const { t } = useTranslation();
   const [messages, setMessages] = useState<chatMessage[]>([]);
@@ -51,6 +53,7 @@ export function ChatPanel({
   const [savingId, setSavingId] = useState<string | null>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
+  const userScrollAt = useRef(0);
   const busy = live !== null;
 
   useEffect(() => {
@@ -65,8 +68,14 @@ export function ChatPanel({
     if (thread && followRef.current) thread.scrollTop = thread.scrollHeight;
   }, [messages, live]);
 
-  // Mengikuti thread ke bawah hanya jika pengguna berada di dekat akhir.
+  // Mencatat waktu gestur gulir pengguna di thread.
+  const markUserScroll = () => {
+    userScrollAt.current = performance.now();
+  };
+
+  // Mengikuti thread ke bawah hanya jika pengguna menggulir sampai dekat akhir; scroll tanpa gestur pengguna diabaikan.
   const onScroll = () => {
+    if (performance.now() - userScrollAt.current > 500) return;
     const thread = threadRef.current;
     if (thread) followRef.current = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 80;
   };
@@ -126,6 +135,12 @@ export function ChatPanel({
     setQuestion("");
     void run(() => tauriApi.askQuestion(notebookId, trimmed, onEvent));
   };
+
+  useEffect(() => {
+    if (!queuedQuestion) return;
+    if (busy) setQuestion(queuedQuestion.text);
+    else ask(queuedQuestion.text);
+  }, [queuedQuestion?.id]);
 
   // Mengirim pertanyaan dari form.
   const submit = (event: FormEvent) => {
@@ -313,7 +328,15 @@ export function ChatPanel({
         </span>
       </div>
 
-      <div className={styles.thread} ref={threadRef} onScroll={onScroll}>
+      <div
+        className={styles.thread}
+        ref={threadRef}
+        onScroll={onScroll}
+        onWheel={markUserScroll}
+        onTouchMove={markUserScroll}
+        onPointerDown={markUserScroll}
+        onKeyDown={markUserScroll}
+      >
         {messages.length === 0 ? (
           <div className={styles.empty}>
             <Icon name="chat" size={32} />
