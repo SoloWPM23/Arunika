@@ -1,4 +1,4 @@
-// Bilah atas aplikasi: logo, judul layar, status offline, pemilih model, tema, dan Settings.
+// Bilah atas aplikasi: logo, judul layar, status offline, Share & export, pemilih model, tema, dan Settings.
 import { useTranslation } from "react-i18next";
 import logoUrl from "../assets/arunikaLogo.svg";
 import type { runtimeOverview } from "../lib/tauriApi";
@@ -17,6 +17,7 @@ type appBarProps = {
   onOpenModels: () => void;
   onToggleTheme: () => void;
   onOpenSettings: () => void;
+  onShare?: () => void;
 };
 
 // Bilah atas aplikasi.
@@ -29,6 +30,7 @@ export function AppBar({
   onOpenModels,
   onToggleTheme,
   onOpenSettings,
+  onShare,
 }: appBarProps) {
   const { t } = useTranslation();
   return (
@@ -64,6 +66,7 @@ export function AppBar({
           {t("appBar.noModel")}
         </button>
       )}
+      {onShare && <IconButton icon="share" label={t("archive.shareTitle")} onClick={onShare} />}
       <IconButton
         icon={theme === "dark" ? "sun" : "moon"}
         label={theme === "dark" ? t("appBar.lightMode") : t("appBar.darkMode")}

@@ -1,0 +1,147 @@
+/* Gaya modal Share & export, dialog import, progres, dan pemberitahuan arsip. */
+.options {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.option,
+.network {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 72px;
+  padding: var(--space-3) var(--space-5);
+  color: var(--text-tertiary);
+}
+
+.options > * + * {
+  border-top: 1px solid var(--border-default);
+}
+
+label.option {
+  cursor: pointer;
+}
+
+.lockedOption .option {
+  width: 100%;
+}
+
+.optionText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.optionTitle {
+  color: var(--text-primary);
+  font: var(--text-body-strong);
+}
+
+.optionDetail {
+  color: var(--text-secondary);
+  font: 400 13px/20px var(--font-family);
+}
+
+.checkbox {
+  composes: checkbox from "../sources/sourceList.module.css";
+}
+
+.networkLocked {
+  margin-top: var(--space-1);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.network {
+  align-items: flex-start;
+  padding: var(--space-4) var(--space-5);
+}
+
+.progressRow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.progressLabel {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font: var(--text-caption);
+}
+
+.percent {
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  composes: progress from "../studio/studioOutputCard.module.css";
+}
+
+.value {
+  composes: value from "../studio/studioOutputCard.module.css";
+}
+
+.result {
+  color: var(--text-secondary);
+  font: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.warning {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--status-warning-subtle);
+  color: var(--text-primary);
+}
+
+.error {
+  color: var(--status-danger);
+}
+
+.notice {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: min(480px, calc(100vw - var(--space-8)));
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 24px var(--shadow-overlay);
+  animation: noticeIn 160ms ease-out;
+}
+
+.noticeIcon,
+.noticeIconFailed {
+  display: flex;
+  color: var(--status-success);
+}
+
+.noticeIconFailed {
+  color: var(--status-danger);
+}
+
+.noticeText {
+  flex: 1;
+  color: var(--text-primary);
+  font: var(--text-body);
+  overflow-wrap: anywhere;
+}
+
+@keyframes noticeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

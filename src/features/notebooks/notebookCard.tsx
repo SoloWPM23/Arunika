@@ -13,11 +13,12 @@ type notebookCardProps = {
   onOpen: () => void;
   onRename: () => void;
   onTogglePin: () => void;
+  onShare: () => void;
   onDelete: () => void;
 };
 
-// Kartu notebook dengan menu ganti nama, sematkan, dan hapus.
-export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onDelete }: notebookCardProps) {
+// Kartu notebook dengan menu ganti nama, sematkan, Share & export, dan hapus.
+export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onShare, onDelete }: notebookCardProps) {
   const { t, i18n } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -72,6 +73,10 @@ export function NotebookCard({ notebook, now, onOpen, onRename, onTogglePin, onD
             <button type="button" role="menuitem" onClick={choose(onTogglePin)}>
               <Icon name="pin" size={16} />
               {notebook.isPinned ? t("home.unpin") : t("home.pin")}
+            </button>
+            <button type="button" role="menuitem" onClick={choose(onShare)}>
+              <Icon name="share" size={16} />
+              {t("archive.shareTitle")}
             </button>
             <button type="button" role="menuitem" className={styles.menuDanger} onClick={choose(onDelete)}>
               <Icon name="trash" size={16} />

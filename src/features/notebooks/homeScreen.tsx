@@ -21,13 +21,16 @@ type homeScreenProps = {
   runtime: runtimeOverview | null;
   onOpenNotebook: (notebook: notebookSummary) => void;
   onManageModels: () => void;
+  onShare: (notebook: notebookSummary) => void;
+  onImport: () => void;
+  libraryVersion: number;
 };
 
 // Pilihan urutan notebook.
 const sorts: notebookSort[] = ["recent", "title", "pinned"];
 
 // Layar Home.
-export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScreenProps) {
+export function HomeScreen({ runtime, onOpenNotebook, onManageModels, onShare, onImport, libraryVersion }: homeScreenProps) {
   const { t, i18n } = useTranslation();
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<notebookSort>("recent");
@@ -51,7 +54,7 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
     } catch (reason) {
       setError(String(reason));
     }
-  }, [search, sort]);
+  }, [search, sort, libraryVersion]);
 
   useEffect(() => {
     void refresh();
@@ -154,6 +157,9 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
               </button>
             ))}
           </div>
+          <Button icon="upload" onClick={onImport}>
+            {t("archive.import")}
+          </Button>
           <Button variant="primary" icon="plus" onClick={createNotebook}>
             {t("home.newNotebook")}
           </Button>
@@ -196,6 +202,7 @@ export function HomeScreen({ runtime, onOpenNotebook, onManageModels }: homeScre
             onOpen={() => openNotebook(notebook)}
             onRename={() => startRename(notebook)}
             onTogglePin={() => run(() => tauriApi.setNotebookPinned(notebook.id, !notebook.isPinned))}
+            onShare={() => onShare(notebook)}
             onDelete={() => setDeleting(notebook)}
           />
         ))}

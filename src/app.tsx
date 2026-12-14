@@ -4,6 +4,10 @@ import { useTranslation } from "react-i18next";
 import { AppBar } from "./components/appBar";
 import { Button } from "./components/button";
 import { Icon } from "./components/icon";
+import { ArchiveNotice } from "./features/archive/archiveNotice";
+import { ImportDialog } from "./features/archive/importDialog";
+import { ShareDialog } from "./features/archive/shareDialog";
+import { useArchiveTasks } from "./features/archive/useArchiveTasks";
 import { NotebookScreen } from "./features/notebook/notebookScreen";
 import { HomeScreen } from "./features/notebooks/homeScreen";
 import { OnboardingScreen } from "./features/onboarding/onboardingScreen";
@@ -42,6 +46,10 @@ export function App() {
   const [runtime, setRuntime] = useState<runtimeOverview | null>(null);
   const [sidecar, setSidecar] = useState<sidecarHealth>("idle");
   const [control, setControl] = useState<runtimeControl | null>(null);
+  const [sharing, setSharing] = useState<notebookSummary | null>(null);
+  const [importPath, setImportPath] = useState<string | null>(null);
+  const [libraryVersion, setLibraryVersion] = useState(0);
+  const { tasks, notice, dismissNotice } = useArchiveTasks();
   const language = (i18n.language === "id" ? "id" : "en") as uiLanguage;
   const theme = resolveTheme(themePref, prefersDark);
 
@@ -190,6 +198,27 @@ export function App() {
     setScreen(notebook ? { name: "notebook", notebook } : { name: "home" });
   };
 
+  useEffect(() => {
+    if (notice?.operation === "import" && notice.status === "done") setLibraryVersion((version) => version + 1);
+  }, [notice]);
+
+  // Memilih file .arunika lalu membuka dialog import.
+  const startImport = async () => {
+    const path = await tauriApi.pickArchive().catch(() => null);
+    if (path) setImportPath(path);
+  };
+
+  // Membuka notebook hasil import dan menutup dialog serta pemberitahuan.
+  const openImported = async (notebookId: string) => {
+    setImportPath(null);
+    dismissNotice();
+    try {
+      setScreen({ name: "notebook", notebook: await tauriApi.openNotebook(notebookId) });
+    } catch (reason) {
+      setLoadError(String(reason));
+    }
+  };
+
   // Membuka Settings di bagian Models.
   const openModels = () => setScreen({ name: "settings", section: "models" });
 
@@ -213,6 +242,7 @@ export function App() {
         onOpenModels={openModels}
         onToggleTheme={() => changeTheme(theme === "dark" ? "light" : "dark")}
         onOpenSettings={() => setScreen({ name: "settings" })}
+        onShare={screen.name === "notebook" ? () => setSharing(screen.notebook) : undefined}
       />
       {sidecar === "failed" && (
         <div className="sidecarBanner" role="alert">
@@ -242,6 +272,9 @@ export function App() {
           runtime={runtime}
           onManageModels={openModels}
           onOpenNotebook={(notebook) => setScreen({ name: "notebook", notebook })}
+          onShare={setSharing}
+          onImport={() => void startImport()}
+          libraryVersion={libraryVersion}
         />
       )}
       {screen.name === "notebook" && (
@@ -269,6 +302,31 @@ export function App() {
           managedRuntime={!!control?.enabled && control.availability === "available"}
           initialSection={screen.section}
         />
+      )}
+      {sharing && (
+        <ShareDialog
+          notebook={sharing}
+          tasks={tasks}
+          onClose={() => {
+            setSharing(null);
+            dismissNotice();
+          }}
+        />
+      )}
+      {importPath && (
+        <ImportDialog
+          key={importPath}
+          path={importPath}
+          tasks={tasks}
+          onClose={() => {
+            setImportPath(null);
+            dismissNotice();
+          }}
+          onOpenNotebook={(id) => void openImported(id)}
+        />
+      )}
+      {notice && !sharing && !importPath && (
+        <ArchiveNotice notice={notice} onDismiss={dismissNotice} onOpenNotebook={(id) => void openImported(id)} />
       )}
     </>
   );

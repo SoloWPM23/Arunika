@@ -25,6 +25,9 @@ pub fn openDataDir(dataDir: &Path) -> Result<openedDataDir, dbError> {
     for sub in ["notebooks", "logs", "backups"] {
         fs::create_dir_all(dataDir.join(sub))?;
     }
+    for leftover in ["importStaging", "archiveWork"] {
+        let _ = fs::remove_dir_all(dataDir.join(leftover));
+    }
     let mut connection = openDatabase(&databasePath(dataDir))?;
     let schemaVersion = migrate(&mut connection, &dataDir.join("backups"), nowMillis())?;
     crate::db::chatRepository::failInterruptedAnswers(&connection)?;

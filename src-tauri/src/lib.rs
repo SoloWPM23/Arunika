@@ -14,6 +14,7 @@ pub mod ingest;
 pub mod jobWorker;
 pub mod logging;
 pub mod modelCatalog;
+pub mod notebookArchive;
 pub mod promptBudget;
 pub mod retrieval;
 pub mod runtimeControl;
@@ -392,7 +393,12 @@ pub fn run() {
             commands::studioCommands::deleteStudioOutput,
             commands::studioCommands::getReportMarkdown,
             commands::studioCommands::exportReportMarkdown,
-            commands::studioCommands::exportMindMapPng
+            commands::studioCommands::exportMindMapPng,
+            commands::archiveCommands::getExportEstimate,
+            commands::archiveCommands::exportNotebook,
+            commands::archiveCommands::pickArchive,
+            commands::archiveCommands::inspectArchive,
+            commands::archiveCommands::importNotebook
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

@@ -14,6 +14,31 @@ export type appStatus = {
   onboardingCompleted: boolean;
 };
 
+// Perkiraan ukuran file export tanpa dan dengan indeks pencarian.
+export type exportEstimate = { baseBytes: number; indexBytes: number };
+
+// Ringkasan arsip .arunika yang lolos validasi.
+export type archiveInfo = {
+  notebookId: string;
+  notebookTitle: string;
+  exists: boolean;
+  counts: { sources: number; chunks: number; notes: number; studioOutputs: number };
+};
+
+// Cara import saat notebook yang sama mungkin sudah ada.
+export type importMode = "new" | "replace" | "copy";
+
+// Progres atau hasil export dan import dari event archiveProgress.
+export type archiveProgress = {
+  taskId: string;
+  operation: "export" | "import";
+  status: "running" | "done" | "failed";
+  path: string;
+  progress?: number;
+  notebookId?: string;
+  errorKind?: string;
+};
+
 export type notebookSummary = {
   id: string;
   title: string;
@@ -324,6 +349,14 @@ export const tauriApi = {
   startQuizAttempt: (outputId: string) => invoke<quizAttempt[]>("startQuizAttempt", { outputId }),
   answerQuizQuestion: (outputId: string, attemptId: string, questionIndex: number, selectedIndex: number) =>
     invoke<quizAttempt[]>("answerQuizQuestion", { outputId, attemptId, questionIndex, selectedIndex }),
+  getExportEstimate: (notebookId: string) => invoke<exportEstimate>("getExportEstimate", { notebookId }),
+  exportNotebook: (notebookId: string, includeIndex: boolean): Promise<string | null> =>
+    invoke<string | null>("exportNotebook", { notebookId, includeIndex }),
+  pickArchive: () => invoke<string | null>("pickArchive"),
+  inspectArchive: (path: string) => invoke<archiveInfo>("inspectArchive", { path }),
+  importNotebook: (path: string, mode: importMode) => invoke<string>("importNotebook", { path, mode }),
+  onArchiveProgress: (handler: (progress: archiveProgress) => void): Promise<UnlistenFn> =>
+    listen<archiveProgress>("archiveProgress", (event) => handler(event.payload)),
   onStudioChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>
     listen<{ notebookId: string }>("studioChanged", (event) => handler(event.payload.notebookId)),
   onNotesChanged: (handler: (notebookId: string) => void): Promise<UnlistenFn> =>

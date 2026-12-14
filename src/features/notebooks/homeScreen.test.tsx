@@ -36,7 +36,7 @@ beforeEach(() => {
 
 describe("HomeScreen", () => {
   it("shows notebooks, source counts and library stats", async () => {
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     expect(await screen.findByText("Thesis")).toBeInTheDocument();
     expect(screen.getByText("14 sources · Edited today")).toBeInTheDocument();
     expect(screen.getByText("0 sources · Edited today")).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe("HomeScreen", () => {
   });
 
   it("requests the selected sort and search", async () => {
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     await screen.findByText("Thesis");
     fireEvent.click(screen.getByRole("tab", { name: "Pinned" }));
     await waitFor(() => expect(api.listNotebooks).toHaveBeenLastCalledWith("", "pinned"));
@@ -57,7 +57,7 @@ describe("HomeScreen", () => {
     const onOpen = vi.fn();
     const created = notebook("c", "Untitled notebook");
     api.createNotebook.mockResolvedValue(created);
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={onOpen} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={onOpen} />);
     await screen.findByText("Thesis");
     fireEvent.click(screen.getAllByRole("button", { name: /New notebook/ })[0]);
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(created));
@@ -66,7 +66,7 @@ describe("HomeScreen", () => {
 
   it("asks for confirmation before deleting", async () => {
     api.deleteNotebook.mockResolvedValue(undefined);
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     await screen.findByText("Thesis");
     fireEvent.click(screen.getByRole("button", { name: "Actions for Thesis" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Delete/ }));
@@ -80,7 +80,7 @@ describe("HomeScreen", () => {
 
   it("renames through the dialog", async () => {
     api.renameNotebook.mockResolvedValue(notebook("a", "Final thesis"));
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     await screen.findByText("Thesis");
     fireEvent.click(screen.getByRole("button", { name: "Actions for Thesis" }));
     fireEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
@@ -93,7 +93,7 @@ describe("HomeScreen", () => {
 
   it("shows backend errors instead of failing silently", async () => {
     api.listNotebooks.mockRejectedValue("data folder is not configured");
-    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={null} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("data folder is not configured");
   });
 });
@@ -129,7 +129,7 @@ describe("HomeScreen runtime card", () => {
 
   it("shows where LM Studio runs and which models are used", async () => {
     const onManageModels = vi.fn();
-    render(<HomeScreen runtime={runtime} onManageModels={onManageModels} onOpenNotebook={vi.fn()} />);
+    render(<HomeScreen runtime={runtime} onManageModels={onManageModels} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />);
     expect(await screen.findByText("LM Studio is running at 127.0.0.1:505")).toBeInTheDocument();
     expect(screen.getByText("Chat: Gemma 4 E2B · Embeddings: text-embedding-nomic-embed-text-v1.5")).toBeInTheDocument();
     expect(screen.getByText("Connected")).toBeInTheDocument();
@@ -139,7 +139,7 @@ describe("HomeScreen runtime card", () => {
 
   it("tells the user to start LM Studio when it is not found", async () => {
     render(
-      <HomeScreen runtime={{ ...runtime, status: "notFound" }} onManageModels={vi.fn()} onOpenNotebook={vi.fn()} />,
+      <HomeScreen runtime={{ ...runtime, status: "notFound" }} onManageModels={vi.fn()} onShare={vi.fn()} onImport={vi.fn()} libraryVersion={0} onOpenNotebook={vi.fn()} />,
     );
     expect(await screen.findByText("LM Studio is not running")).toBeInTheDocument();
     expect(screen.getByText("Not found")).toBeInTheDocument();

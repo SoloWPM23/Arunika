@@ -176,14 +176,13 @@ pub async fn getReportMarkdown(state: tauri::State<'_, appState>, outputId: Stri
     Ok(reportMarkdown(&detail))
 }
 
-/// Membuka dialog Simpan dengan nama dari judul output, lalu menulis isi file ke path yang dipilih.
-async fn saveWithDialog(
+/// Membuka dialog Simpan sebagai modal jendela pemanggil dan mengembalikan path pilihan pengguna.
+pub(crate) async fn pickSavePath(
     app: &AppHandle,
     window: &tauri::WebviewWindow,
     title: &str,
     filter: (&str, &str),
-    contents: &[u8],
-) -> Result<Option<String>, String> {
+) -> Result<Option<std::path::PathBuf>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let fileName: String = title.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
@@ -197,7 +196,18 @@ async fn saveWithDialog(
             let _ = sender.send(path);
         });
     let Some(path) = receiver.await.map_err(toText)? else { return Ok(None) };
-    let path = path.into_path().map_err(toText)?;
+    Ok(Some(path.into_path().map_err(toText)?))
+}
+
+/// Menulis isi ke file pilihan dialog Simpan dan mengembalikan path-nya.
+async fn saveWithDialog(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    title: &str,
+    filter: (&str, &str),
+    contents: &[u8],
+) -> Result<Option<String>, String> {
+    let Some(path) = pickSavePath(app, window, title, filter).await? else { return Ok(None) };
     std::fs::write(&path, contents).map_err(toText)?;
     Ok(Some(path.display().to_string()))
 }

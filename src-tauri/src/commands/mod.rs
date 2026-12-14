@@ -1,4 +1,5 @@
 //! Modul command Tauri per domain.
+pub mod archiveCommands;
 pub mod chatCommands;
 pub mod notebookCommands;
 pub mod noteCommands;

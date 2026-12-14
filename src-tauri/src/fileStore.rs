@@ -23,12 +23,12 @@ pub enum removalOutcome {
 }
 
 /// Memeriksa apakah id aman dipakai sebagai nama folder.
-fn isSafeId(id: &str) -> bool {
+pub fn isSafeId(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
 }
 
 /// Memeriksa apakah nama file aman dipakai.
-fn isSafeFileName(name: &str) -> bool {
+pub fn isSafeFileName(name: &str) -> bool {
     !name.is_empty()
         && !name.contains("..")
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
@@ -53,7 +53,7 @@ pub fn sourcesDir(dataDir: &Path, notebookId: &str) -> io::Result<PathBuf> {
 }
 
 /// Mengubah byte menjadi teks heksadesimal.
-fn toHex(bytes: &[u8]) -> String {
+pub fn toHex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -145,7 +145,7 @@ fn relativeToDataDir(dataDir: &Path, path: &Path) -> String {
 }
 
 /// Menghapus path, atau mencatatnya untuk dicoba lagi saat start jika gagal.
-fn removeOrQueue(dataDir: &Path, path: &Path) -> io::Result<removalOutcome> {
+pub fn removeOrQueue(dataDir: &Path, path: &Path) -> io::Result<removalOutcome> {
     if removePath(path).is_ok() {
         return Ok(removalOutcome::removed);
     }
@@ -153,6 +153,27 @@ fn removeOrQueue(dataDir: &Path, path: &Path) -> io::Result<removalOutcome> {
         OpenOptions::new().create(true).append(true).open(dataDir.join(pendingDeletesFileName))?;
     writeln!(file, "{}", relativeToDataDir(dataDir, path))?;
     Ok(removalOutcome::queued)
+}
+
+/// Membuang catatan penghapusan tertunda untuk path dan isinya, karena path itu kini dipakai lagi.
+pub fn forgetPendingDeletes(dataDir: &Path, path: &Path) -> io::Result<()> {
+    let listPath = dataDir.join(pendingDeletesFileName);
+    let content = match fs::read_to_string(&listPath) {
+        Ok(content) => content,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let prefix = relativeToDataDir(dataDir, path);
+    let kept: String = content
+        .lines()
+        .filter(|line| line.trim() != prefix && !line.trim().starts_with(&format!("{prefix}/")))
+        .map(|line| format!("{line}
+"))
+        .collect();
+    if kept.len() == content.len() {
+        return Ok(());
+    }
+    fs::write(&listPath, kept)
 }
 
 /// Menghapus file sumber.

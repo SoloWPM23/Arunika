@@ -13,12 +13,17 @@ pub struct deletedSourceFile {
 /// Menghapus vektor dan baris notebook dalam satu transaksi.
 pub fn deleteNotebook(conn: &mut Connection, notebookId: &str) -> Result<bool, dbError> {
     let transaction = conn.transaction()?;
-    if vectorTableDimension(&transaction)?.is_some() {
-        transaction.execute("DELETE FROM chunkVectors WHERE notebookId = ?1", params![notebookId])?;
-    }
-    let removed = transaction.execute("DELETE FROM notebooks WHERE id = ?1", params![notebookId])?;
+    let removed = deleteNotebookIn(&transaction, notebookId)?;
     transaction.commit()?;
-    Ok(removed > 0)
+    Ok(removed)
+}
+
+/// Menghapus vektor dan baris notebook di dalam transaksi pemanggil.
+pub fn deleteNotebookIn(conn: &Connection, notebookId: &str) -> Result<bool, dbError> {
+    if vectorTableDimension(conn)?.is_some() {
+        conn.execute("DELETE FROM chunkVectors WHERE notebookId = ?1", params![notebookId])?;
+    }
+    Ok(conn.execute("DELETE FROM notebooks WHERE id = ?1", params![notebookId])? > 0)
 }
 
 /// Menghapus vektor dan baris sumber, lalu mengembalikan file yang perlu dihapus.
