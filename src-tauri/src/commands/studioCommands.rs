@@ -176,7 +176,33 @@ pub async fn getReportMarkdown(state: tauri::State<'_, appState>, outputId: Stri
     Ok(reportMarkdown(&detail))
 }
 
-/// Menyimpan laporan ke file Markdown lewat dialog simpan.
+/// Membuka dialog Simpan dengan nama dari judul output, lalu menulis isi file ke path yang dipilih.
+async fn saveWithDialog(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    title: &str,
+    filter: (&str, &str),
+    contents: &[u8],
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let fileName: String = title.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
+    let (sender, receiver) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .file()
+        .set_parent(window)
+        .set_file_name(format!("{}.{}", fileName.trim(), filter.1))
+        .add_filter(filter.0, &[filter.1])
+        .save_file(move |path| {
+            let _ = sender.send(path);
+        });
+    let Some(path) = receiver.await.map_err(toText)? else { return Ok(None) };
+    let path = path.into_path().map_err(toText)?;
+    std::fs::write(&path, contents).map_err(toText)?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Menyimpan laporan ke file Markdown lewat dialog Simpan dan mengembalikan path-nya.
 #[tauri::command]
 pub async fn exportReportMarkdown(
     app: AppHandle,
@@ -184,23 +210,24 @@ pub async fn exportReportMarkdown(
     state: tauri::State<'_, appState>,
     outputId: String,
 ) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-
     let detail = withConnection(&state, |conn, _| outputs::getDetail(conn, &outputId).map_err(toText))?.ok_or("output not found")?;
-    let fileName: String = detail.summary.title.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
-    let (sender, receiver) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .set_parent(&window)
-        .set_file_name(format!("{}.md", fileName.trim()))
-        .add_filter("Markdown", &["md"])
-        .save_file(move |path| {
-            let _ = sender.send(path);
-        });
-    let Some(path) = receiver.await.map_err(toText)? else { return Ok(None) };
-    let path = path.into_path().map_err(toText)?;
-    std::fs::write(&path, reportMarkdown(&detail)).map_err(toText)?;
-    Ok(Some(path.display().to_string()))
+    saveWithDialog(&app, &window, &detail.summary.title, ("Markdown", "md"), reportMarkdown(&detail).as_bytes()).await
+}
+
+/// Menyimpan gambar PNG Mind Map lewat dialog Simpan dan mengembalikan path-nya.
+#[tauri::command]
+pub async fn exportMindMapPng(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, appState>,
+    outputId: String,
+    png: Vec<u8>,
+) -> Result<Option<String>, String> {
+    let summary = withConnection(&state, |conn, _| outputs::getSummary(conn, &outputId).map_err(toText))?.ok_or("output not found")?;
+    if !png.starts_with(b"\x89PNG") {
+        return Err("the image is not a PNG".into());
+    }
+    saveWithDialog(&app, &window, &summary.title, ("PNG", "png"), &png).await
 }
 
 #[cfg(test)]

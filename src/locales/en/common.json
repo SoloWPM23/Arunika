@@ -510,5 +510,16 @@
     "history": "Previous attempts",
     "attempt": "{{date}} · {{score}}/{{total}}",
     "retake": "Retake quiz"
+  },
+  "mindMap": {
+    "meta_one": "Based on {{count}} source · Select a topic to ask about it",
+    "meta_other": "Based on {{count}} sources · Select a topic to ask about it",
+    "exportPng": "Export PNG",
+    "hint": "Enter: ask in chat · ← → collapse or expand",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to screen",
+    "askTopic": "Explain {{topic}}.",
+    "askSubtopic": "Explain {{topic}} in the context of {{parent}}."
   }
 }

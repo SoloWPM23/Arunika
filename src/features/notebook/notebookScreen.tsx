@@ -23,6 +23,7 @@ import { SourceList } from "../sources/sourceList";
 import { SourceViewer } from "../sources/sourceViewer";
 import { CustomizeDialog } from "../studio/customizeDialog";
 import { FlashcardsView } from "../studio/flashcardsView";
+import { MindMapView } from "../studio/mindMapView";
 import { QuizView } from "../studio/quizView";
 import { ReportView } from "../studio/reportView";
 import { StudioOutputCard } from "../studio/studioOutputCard";
@@ -45,7 +46,7 @@ export const studioTiles: studioTile[] = [
 ];
 
 // Tipe Studio yang sudah bisa dibuat.
-const availableStudio: studioType[] = ["report", "flashcards", "quiz"];
+const availableStudio: studioType[] = ["report", "flashcards", "quiz", "mindMap"];
 
 type studioTileProps = {
   tile: studioTile;
@@ -323,6 +324,9 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
               onCustomize={() => setCustomizing({ kind: "flashcards" })}
               onExplain={explainInChat}
             />
+          )}
+          {shownOutput.type === "mindMap" && (
+            <MindMapView key={shownOutput.id} outputId={shownOutput.id} onClose={() => setOpenOutput(null)} onExplain={explainInChat} />
           )}
           {shownOutput.type === "quiz" && (
             <QuizView

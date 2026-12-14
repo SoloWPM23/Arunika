@@ -168,7 +168,7 @@ export function CustomizeDialog({ notebookId, kind, initialTemplate, withoutGuid
           </div>
 
           <label className={formStyles.custom}>
-            <span className={formStyles.label}>{custom ? t("studio.customLabel") : t(practice ? "studio.focusLabelPractice" : "studio.focusLabel")}</span>
+            <span className={formStyles.label}>{custom ? t("studio.customLabel") : t(kind === "report" ? "studio.focusLabel" : "studio.focusLabelPractice")}</span>
             <textarea
               rows={3}
               maxLength={custom ? 2000 : 500}

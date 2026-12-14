@@ -2,11 +2,17 @@
 from arunikaSidecar.rpcServer import rpcServer
 from arunikaSidecar.runtimeAdapter import runtimeError
 from arunikaSidecar.runtimeConfig import runtimeState
+from arunikaSidecar.studio.mindMapGenerator import generateMindMap
 from arunikaSidecar.studio.practiceGenerator import generatePractice
 from arunikaSidecar.studio.reportGenerator import generateReport
 
 # Generator per tipe output Studio.
-generators = {"report": generateReport, "flashcards": generatePractice, "quiz": generatePractice}
+generators = {
+    "report": generateReport,
+    "flashcards": generatePractice,
+    "quiz": generatePractice,
+    "mindMap": generateMindMap,
+}
 
 
 # Mendaftarkan method studio.generate.

@@ -184,7 +184,7 @@ pub fn createOutput(
 /// Kolom ringkasan output beserta progres job dan jumlah sumber.
 const summaryColumns: &str = "o.id, o.notebookId, o.type, o.subtype, o.title, o.status, o.options, j.progress, j.progressLabel,
      o.errorKind, o.errorMessage, o.modelId, substr(coalesce(o.contentMarkdown, json_extract(o.contentJson, '$.cards[0].question'),
-       json_extract(o.contentJson, '$.questions[0].prompt'), ''), 1, 400),
+       json_extract(o.contentJson, '$.questions[0].prompt'), json_extract(o.contentJson, '$.root.label'), ''), 1, 400),
      (SELECT count(*) FROM studioOutputSources x WHERE x.studioOutputId = o.id), o.createdAt, o.completedAt";
 
 /// Join ke job aktif terakhir milik output.

@@ -315,6 +315,7 @@ export const tauriApi = {
   deleteStudioOutput: (outputId: string) => invoke<void>("deleteStudioOutput", { outputId }),
   getReportMarkdown: (outputId: string) => invoke<string>("getReportMarkdown", { outputId }),
   exportReportMarkdown: (outputId: string) => invoke<string | null>("exportReportMarkdown", { outputId }),
+  exportMindMapPng: (outputId: string, png: number[]) => invoke<string | null>("exportMindMapPng", { outputId, png }),
   getFlashcardStates: (outputId: string) => invoke<flashcardState[]>("getFlashcardStates", { outputId }),
   setFlashcardState: (outputId: string, cardIndex: number, status: flashcardState["status"] | null) =>
     invoke<flashcardState[]>("setFlashcardState", { outputId, cardIndex, status }),

@@ -1,11 +1,12 @@
 # Generator Flashcards dan Quiz Studio: JSON terstruktur bersitasi dari source guide dan passage.
 import random
 
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, field_validator
 
-from arunikaSidecar.runtimeAdapter import runtimeAdapter, runtimeError
-from arunikaSidecar.sourceGuide import languageName, maxStructuredAttempts
+from arunikaSidecar.runtimeAdapter import runtimeAdapter
+from arunikaSidecar.sourceGuide import languageName
 from arunikaSidecar.studio.reportGenerator import userPrompt
+from arunikaSidecar.studio.structuredOutput import generateStructured, requireText
 
 # Jumlah item per tingkat jumlah untuk setiap tipe.
 itemCounts = {
@@ -18,13 +19,6 @@ difficultyGuides = {
     "medium": "Ask about understanding: why something happens and how concepts relate.",
     "hard": "Ask about applying, comparing, and reasoning across passages.",
 }
-
-
-# Teks yang wajib berisi setelah spasi dibuang.
-def requireText(value: str) -> str:
-    if not value.strip():
-        raise ValueError("text must not be empty")
-    return value.strip()
 
 
 # Satu kartu tanya jawab.
@@ -160,27 +154,20 @@ async def generatePractice(
     listName, itemModel = (
         ("cards", flashcard) if kind == "flashcards" else ("questions", quizQuestion)
     )
-    lastError = None
-    for _ in range(maxStructuredAttempts):
-        try:
-            raw = await adapter.chatJson(
-                messages, schemaFor(kind, count), kind, {"temperature": 0.3}
-            )
-            items = [itemModel.model_validate(item) for item in raw.get(listName) or []]
-            if len(items) != count:
-                raise ValueError(f"expected {count} items, got {len(items)}")
-            break
-        except (ValidationError, ValueError) as error:
-            lastError = runtimeError("invalidStructuredOutput", str(error))
-        except Exception as error:
-            if getattr(error, "kind", None) != "invalidStructuredOutput":
-                raise
-            lastError = error
-    else:
-        raise lastError
+
+    # Memvalidasi item dan jumlahnya, lalu mengembalikan judul dan item.
+    def parse(raw: dict) -> tuple[str, list]:
+        items = [itemModel.model_validate(item) for item in raw.get(listName) or []]
+        if len(items) != count:
+            raise ValueError(f"expected {count} items, got {len(items)}")
+        return str(raw.get("title") or "").strip(), items
+
+    (title, items), attempts = await generateStructured(
+        adapter, messages, schemaFor(kind, count), kind, parse
+    )
     content = (
         [item.model_dump() for item in items]
         if kind == "flashcards"
         else shuffleOptions(items, rng or random.Random())
     )
-    return {"title": str(raw.get("title") or "").strip(), "contentJson": {listName: content}}
+    return {"title": title, "contentJson": {listName: content}, "attempts": attempts}

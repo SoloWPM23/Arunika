@@ -501,5 +501,16 @@
     "history": "Percobaan sebelumnya",
     "attempt": "{{date}} · {{score}}/{{total}}",
     "retake": "Ulangi kuis"
+  },
+  "mindMap": {
+    "meta_one": "Berdasarkan {{count}} sumber · Pilih topik untuk ditanyakan",
+    "meta_other": "Berdasarkan {{count}} sumber · Pilih topik untuk ditanyakan",
+    "exportPng": "Export PNG",
+    "hint": "Enter: tanya di chat · ← → tutup atau buka",
+    "zoomIn": "Perbesar",
+    "zoomOut": "Perkecil",
+    "fit": "Sesuaikan ke layar",
+    "askTopic": "Jelaskan {{topic}}.",
+    "askSubtopic": "Jelaskan {{topic}} dalam konteks {{parent}}."
   }
 }

@@ -391,7 +391,8 @@ pub fn run() {
             commands::studioCommands::renameStudioOutput,
             commands::studioCommands::deleteStudioOutput,
             commands::studioCommands::getReportMarkdown,
-            commands::studioCommands::exportReportMarkdown
+            commands::studioCommands::exportReportMarkdown,
+            commands::studioCommands::exportMindMapPng
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

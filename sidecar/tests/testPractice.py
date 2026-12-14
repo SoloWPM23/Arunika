@@ -73,7 +73,7 @@ def testInvalidOutputIsRetriedThenFails():
     adapter = fakeAdapter([broken, sameOptions, good])
     result = asyncio.run(generatePractice(adapter, practiceParams("quiz")))
     assert len(result["contentJson"]["questions"]) == 5
-    assert len(adapter.calls) == 3
+    assert len(adapter.calls) == 3 and result["attempts"] == 3
     with pytest.raises(rpcError) as raised:
         asyncio.run(generatePractice(fakeAdapter([broken] * 3), practiceParams("quiz")))
     assert raised.value.kind == "invalidStructuredOutput"

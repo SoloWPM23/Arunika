@@ -162,6 +162,27 @@ pub fn practiceContent(raw: &Value, passageCount: usize) -> Result<(Value, Vec<i
     Ok((content, numbers))
 }
 
+/// Membersihkan pohon Mind Map: label tanpa penanda sitasi dan tidak kosong, kedalaman maksimal 3 level.
+pub fn mindMapContent(raw: &Value) -> Result<Value, stepError> {
+    /// Membersihkan satu node beserta anaknya; anak di bawah level ketiga dibuang.
+    fn clean(node: &Value, level: usize) -> Result<Value, stepError> {
+        let invalid = |detail: &str| stepError::new("invalidStructuredOutput", format!("the model returned {detail}"));
+        let label = cleanCitations(node.get("label").and_then(Value::as_str).unwrap_or_default(), 0).0;
+        if label.is_empty() {
+            return Err(invalid("a mind map node without a label"));
+        }
+        let children = match node.get("children").and_then(Value::as_array) {
+            Some(children) if level < 3 => children.iter().map(|child| clean(child, level + 1)).collect::<Result<Vec<_>, _>>()?,
+            _ => Vec::new(),
+        };
+        if level == 1 && children.is_empty() {
+            return Err(invalid("a mind map without topics"));
+        }
+        Ok(json!({"label": label, "children": children}))
+    }
+    Ok(json!({"root": clean(raw.get("root").unwrap_or(&Value::Null), 1)?}))
+}
+
 /// Menjalankan job Studio dari pengumpulan passage sampai hasil tersimpan.
 pub async fn runStudioJob<B: studioBackend>(
     data: &dataSlot,
@@ -254,7 +275,11 @@ pub async fn runStudioJob<B: studioBackend>(
         other => other?,
     };
 
+    if let Some(attempts) = generated.get("attempts").and_then(Value::as_u64) {
+        appEvent(&format!("studio {kind} {outputId} valid on attempt {attempts}"));
+    }
     let (content, contentJson, numbers) = match generated.get("contentJson") {
+        Some(raw) if kind == "mindMap" => (String::new(), Some(mindMapContent(raw)?), Vec::new()),
         Some(raw) => {
             let (json, numbers) = practiceContent(raw, passages.len())?;
             (String::new(), Some(json), numbers)
@@ -453,6 +478,19 @@ mod tests {
         assert!(practiceContent(&json!({"cards": []}), 3).is_err());
         let onlyMarker = json!({"questions": [{"prompt": "P", "options": ["[2]", "B", "C", "D"], "correctIndex": 1, "explanation": "E", "citations": []}]});
         assert!(practiceContent(&onlyMarker, 3).is_err(), "an option made only of a citation marker is rejected");
+    }
+
+    /// Pohon Mind Map dibersihkan, dipotong di level ketiga, dan ditolak jika labelnya kosong.
+    #[test]
+    fn mindMapContentCleansLabelsAndLimitsDepth() {
+        let raw = json!({"root": {"label": "Local AI [1]", "children": [
+            {"label": "Memory", "children": [{"label": "Q4 [2]", "children": [{"label": "Too deep", "children": []}]}]}
+        ]}});
+        let root = &mindMapContent(&raw).unwrap()["root"];
+        assert_eq!((root["label"].as_str(), root["children"][0]["children"][0]["label"].as_str()), (Some("Local AI"), Some("Q4")));
+        assert_eq!(root["children"][0]["children"][0]["children"], json!([]));
+        assert!(mindMapContent(&json!({"root": {"label": "Root", "children": [{"label": "[3]"}]}})).is_err());
+        assert!(mindMapContent(&json!({"root": {"label": "Root", "children": []}})).is_err());
     }
 
     /// Pembuatan yang dibatalkan menghentikan job tanpa menyimpan.

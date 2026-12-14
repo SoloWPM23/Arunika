@@ -76,6 +76,9 @@ pub async fn processJob<B: ingestBackend + studioBackend>(
             Ok(stepResult::sourceGone) => break jobOutcome::gone,
             Err(_) if crate::appShutdown::isShuttingDown() => break jobOutcome::gone,
             Err(error) => {
+                if let Some(outputId) = &job.studioOutputId {
+                    crate::logging::appEvent(&format!("studio job {outputId} failed: {}", error.kind));
+                }
                 let outcome = lockData(data, |conn| {
                     let outcome = jobRepository::fail(conn, &job.id, &error.kind, &error.message, now())?;
                     if outcome == failureOutcome::failed {
