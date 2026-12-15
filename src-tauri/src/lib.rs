@@ -197,6 +197,11 @@ async fn moveDataDir(app: AppHandle, state: tauri::State<'_, appState>, target: 
         result
     })
     .await;
+    if matches!(moved, Ok(Ok(())))
+        && let Err(error) = state.supervisor.restart().await
+    {
+        logging::appEvent(&format!("sidecar restart after the data folder move failed: {error}"));
+    }
     jobWorker::setPaused(false);
     state.jobWake.notify_one();
     let moved = moved.map_err(|error| error.to_string())?;
