@@ -89,6 +89,30 @@ async def serveStdio(rpcFd: int, registerExtra: Callable[[rpcServer], None] | No
     await server.serve(reader)
 
 
+# Meminta Windows tidak menjalankan sidecar dalam mode hemat daya yang memperlambat CPU.
+def disablePowerThrottling() -> bool:
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    # Struktur PROCESS_POWER_THROTTLING_STATE untuk SetProcessInformation.
+    class throttlingState(ctypes.Structure):
+        _fields_ = [
+            ("Version", wintypes.ULONG),
+            ("ControlMask", wintypes.ULONG),
+            ("StateMask", wintypes.ULONG),
+        ]
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    setInfo = kernel32.SetProcessInformation
+    setInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    state = throttlingState(1, 1, 0)
+    process = kernel32.GetCurrentProcess()
+    return bool(setInfo(process, 4, ctypes.byref(state), ctypes.sizeof(state)))
+
+
 # Mengalihkan stdout lalu menjalankan server RPC.
 def runServer(registerExtra: Callable[[rpcServer], None] | None = None) -> None:
     rpcFd = redirectStdout()
@@ -98,4 +122,6 @@ def runServer(registerExtra: Callable[[rpcServer], None] | None = None) -> None:
 # Fungsi utama sidecar, aman untuk build beku.
 def main() -> None:
     multiprocessing.freeze_support()
+    if sys.platform == "win32" and not disablePowerThrottling():
+        print("could not leave Windows power throttling; CPU work may run slower", file=sys.stderr)
     runServer()

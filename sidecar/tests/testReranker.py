@@ -39,6 +39,30 @@ def testScoresFollowPassageOrder():
     }
 
 
+# Model dilepas setelah idle dan dimuat lagi saat dipakai berikutnya.
+def testModelIsReleasedAfterIdle(tmp_path, monkeypatch):
+    import time
+
+    import arunikaSidecar.reranker as reranker
+
+    loads = []
+    # Mencatat setiap muat model lalu mengembalikan encoder palsu.
+    def fake(folder):
+        loads.append(folder)
+        return fakeEncoder()
+
+    monkeypatch.setattr(reranker, "crossEncoder", fake)
+    (tmp_path / "model.onnx").write_bytes(b"")
+    loader = encoderLoader(tmp_path, idleSeconds=0.05)
+    first = loader.get()
+    assert loader.get() is first and len(loads) == 1
+    deadline = time.monotonic() + 2
+    while loader.encoder is not None and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert loader.encoder is None
+    assert loader.get() is not first and len(loads) == 2
+
+
 # Model yang belum terpasang menghasilkan error rerankerUnavailable.
 def testMissingModelIsReported(tmp_path):
     with pytest.raises(rpcError) as raised:

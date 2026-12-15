@@ -379,13 +379,13 @@ mod tests {
         assert_eq!(reciprocalRankFusion(&[vec![], vec![]]), Vec::<i64>::new());
     }
 
-    /// Retrieval notebook 300 sumber tetap di bawah 300 ms.
+    /// Retrieval notebook 300 sumber dengan vektor bge-m3 (1024 dimensi) tetap di bawah 300 ms.
     #[test]
     #[ignore = "benchmark; butuh build release"]
     fn largeNotebookRetrievalStaysWithinBudget() {
         const sourceCount: usize = 300;
         const chunksPerSource: usize = 100;
-        const dimension: usize = 768;
+        const dimension: usize = 1024;
         let dir = tempfile::tempdir().unwrap();
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();

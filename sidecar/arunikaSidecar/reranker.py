@@ -15,6 +15,8 @@ from arunikaSidecar.runtimeAdapter import runtimeError
 rerankerDir = Path(__file__).parent / "resources" / "reranker"
 # Panjang maksimum pasangan pertanyaan dan passage dalam token.
 maxPairTokens = 512
+# Lama tanpa pemakaian sebelum model dilepas dari memori agar RAM idle tetap kecil.
+idleReleaseSeconds = 300.0
 
 
 # Cross-encoder ONNX beserta tokenizer-nya.
@@ -42,22 +44,34 @@ class crossEncoder:
         return scores
 
 
-# Pemuat cross-encoder sekali per proses yang aman dipanggil dari beberapa thread.
+# Pemuat cross-encoder aman-thread yang melepas model setelah lama tidak dipakai.
 class encoderLoader:
     # Membuat pemuat untuk folder model tertentu.
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, idleSeconds: float = idleReleaseSeconds):
         self.folder = folder
+        self.idleSeconds = idleSeconds
         self.lock = threading.Lock()
         self.encoder: crossEncoder | None = None
+        self.timer: threading.Timer | None = None
 
-    # Mengembalikan cross-encoder, memuatnya saat pertama dipakai.
+    # Mengembalikan cross-encoder, memuatnya bila belum ada, dan memulai ulang hitungan idle.
     def get(self) -> crossEncoder:
         with self.lock:
             if self.encoder is None:
                 if not (self.folder / "model.onnx").is_file():
                     raise runtimeError("rerankerUnavailable", "the reranker model is not installed")
                 self.encoder = crossEncoder(self.folder)
+            if self.timer:
+                self.timer.cancel()
+            self.timer = threading.Timer(self.idleSeconds, self.release)
+            self.timer.daemon = True
+            self.timer.start()
             return self.encoder
+
+    # Melepas cross-encoder; pemakaian berikutnya memuatnya lagi.
+    def release(self) -> None:
+        with self.lock:
+            self.encoder = None
 
 
 # Mendaftarkan method rerank.score.

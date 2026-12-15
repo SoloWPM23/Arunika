@@ -37,3 +37,31 @@ Folder `fixtures/` berisi dokumen pihak ketiga yang dipakai untuk eval kualitas 
 - Lisensi: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/
 - Perubahan: tidak ada. Halaman disimpan dari browser dalam format "Webpage, HTML only".
 - Peran di eval: HTML asli dengan heading, rumus MathML, dan elemen navigasi yang harus dibuang parser.
+
+## Fixture benchmark (`benchmarkFixtures/`)
+
+Tiga dokumen berikut dipakai benchmark kinerja (`SRS.md` NFR-PERF-02 sampai 04), bukan eval kualitas. Lisensi diperiksa pada 2026-12-15.
+
+### benchmarkFixtures/imbalancedDataReview.pdf
+
+- Sitasi: Jafarigol, E., Trafalis, T. B., & Mohammadi, N. (2023). A Review of Machine Learning Techniques in Imbalanced Data and Future Trends. arXiv:2310.07917 [cs.LG].
+- URL: https://arxiv.org/abs/2310.07917
+- Lisensi: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+- Perubahan: tidak ada. File PDF disertakan apa adanya.
+- Peran di benchmark: PDF 54 halaman untuk waktu ingest dan source guide, dan salah satu dari 7 sumber Report.
+
+### benchmarkFixtures/classImbalanceMethodsReview.pdf
+
+- Sitasi: Rawat, S. S., & Mishra, A. K. (2022). Review of Methods for Handling Class-Imbalanced in Classification Problems. arXiv:2211.05456 [cs.LG].
+- URL: https://arxiv.org/abs/2211.05456
+- Lisensi: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+- Perubahan: tidak ada. File PDF disertakan apa adanya.
+- Peran di benchmark: salah satu dari 7 sumber Report.
+
+### benchmarkFixtures/imbalancedDataCaseStudy.pdf
+
+- Sitasi: Danquah, R. A. (2020). Handling Imbalanced Data: A Case Study for Binary Class Problems. arXiv:2010.04326 [cs.LG].
+- URL: https://arxiv.org/abs/2010.04326
+- Lisensi: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+- Perubahan: tidak ada. File PDF disertakan apa adanya.
+- Peran di benchmark: salah satu dari 7 sumber Report.
