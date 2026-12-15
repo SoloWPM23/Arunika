@@ -1,10 +1,9 @@
-// Bilah atas aplikasi: logo, judul layar, status offline, Share & export, pemilih model, tema, dan Settings.
+// Bilah atas aplikasi: logo, judul layar, Share & export, pemilih model, tema, dan Settings.
 import { useTranslation } from "react-i18next";
 import logoUrl from "../assets/arunikaLogo.svg";
 import type { runtimeOverview } from "../lib/tauriApi";
 import type { resolvedTheme } from "../lib/theme";
 import { IconButton } from "./button";
-import { Icon } from "./icon";
 import { ModelPicker } from "./modelPicker";
 import styles from "./appBar.module.css";
 
@@ -48,10 +47,6 @@ export function AppBar({
         </>
       )}
       <span className={styles.spacer} />
-      <span className={styles.privacy}>
-        <Icon name="shield" size={16} />
-        {t("appBar.offline")}
-      </span>
       {runtime?.status === "connected" && runtime.settings.chatModel ? (
         <ModelPicker
           label={t("appBar.chatModel")}

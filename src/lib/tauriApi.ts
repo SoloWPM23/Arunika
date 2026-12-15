@@ -57,6 +57,9 @@ export type uiLanguage = "en" | "id";
 
 export type uiSettings = { language: uiLanguage; theme: themePreference };
 
+// Panel notebook yang bisa diciutkan.
+export type collapsiblePanel = "sources" | "studio";
+
 export type modelFit = "fits" | "tight" | "tooLarge";
 
 export type runtimeModel = {
@@ -267,6 +270,11 @@ export const tauriApi = {
   configureDataDir: (dataDir: string) => invoke<appStatus>("configureDataDir", { dataDir }),
   checkOneDrive: (dataDir: string) => invoke<boolean>("checkOneDrive", { dataDir }),
   pickDataDir: () => invoke<string | null>("pickDataDir"),
+  startRuntimeServer: () => invoke<boolean>("startRuntimeServer"),
+  moveDataDir: (target: string) => invoke<appStatus>("moveDataDir", { target }),
+  openFolder: (path: string) => invoke<void>("openFolder", { path }),
+  onDataMoveProgress: (handler: (progress: { step: string; progress: number }) => void): Promise<UnlistenFn> =>
+    listen<{ step: string; progress: number }>("dataMoveProgress", (event) => handler(event.payload)),
   listNotebooks: (search: string, sort: notebookSort) =>
     invoke<notebookSummary[]>("listNotebooks", { search, sort }),
   createNotebook: (title: string) => invoke<notebookSummary>("createNotebook", { title }),
@@ -279,6 +287,8 @@ export const tauriApi = {
   getLibraryStats: () => invoke<libraryStats>("getLibraryStats"),
   getUiSettings: () => invoke<uiSettings>("getUiSettings"),
   saveUiSettings: (settings: uiSettings) => invoke<uiSettings>("saveUiSettings", { settings }),
+  getCollapsedPanels: () => invoke<collapsiblePanel[]>("getCollapsedPanels"),
+  saveCollapsedPanels: (panels: collapsiblePanel[]) => invoke<void>("saveCollapsedPanels", { panels }),
   detectRuntime: () => invoke<runtimeOverview>("detectRuntime"),
   probeRuntimeUrl: (url: string) => invoke<runtimeOverview>("probeRuntimeUrl", { url }),
   saveRuntimeSettings: (settings: runtimeSettings, completeOnboarding: boolean) =>

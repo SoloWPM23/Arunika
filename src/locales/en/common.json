@@ -14,7 +14,6 @@
   },
   "appBar": {
     "home": "Go to notebooks",
-    "offline": "Offline · Runs on this device",
     "noModel": "No model connected",
     "lightMode": "Switch to light mode",
     "darkMode": "Switch to dark mode",
@@ -107,7 +106,8 @@
     "notesEmpty": "Saved responses and notes will appear here.",
     "collapsePanel": "Collapse panel",
     "configureChat": "Configure chat",
-    "chatActions": "Chat actions"
+    "chatActions": "Chat actions",
+    "expandPanel": "Expand {{name}}"
   },
   "studio": {
     "audioOverview": "Audio Overview",
@@ -214,7 +214,6 @@
       "shortcuts": "Keyboard shortcuts",
       "audio": "Audio & voices"
     },
-    "dataFolder": "Data folder",
     "theme": "Theme",
     "themeOption": {
       "light": "Light",
@@ -259,6 +258,56 @@
       "detail": "Starts the LM Studio server when Arunika opens, keeps your chat and embedding models loaded, and unloads them when Arunika closes.",
       "noLms": "LM Studio was not found on this computer. Arunika uses the server you start yourself.",
       "remoteRuntime": "LM Studio runs on another computer, so Arunika cannot start or stop it."
+    },
+    "storage": {
+      "location": "Data location",
+      "open": "Open folder",
+      "move": "Move",
+      "size": "Data size",
+      "privacy": "Notebooks, sources, notes and search indexes stay in this folder. Arunika sends nothing to the internet.",
+      "moveTitle": "Move data folder",
+      "moveBody": "Arunika copies all notebooks, sources and settings to {{target}}, checks the copy, and switches to it. Background work pauses while copying. The current folder is kept.",
+      "moveConfirm": "Move data",
+      "phase": {
+        "pausing": "Pausing background work",
+        "copying": "Copying data"
+      },
+      "moved": "Arunika now uses {{path}}. The old folder at {{old}} was kept; delete it yourself when you no longer need it.",
+      "openOld": "Open old folder",
+      "errors": {
+        "sameFolder": "This is already the data folder.",
+        "insideDataFolder": "Choose a folder outside the current data folder.",
+        "notEmpty": "Choose an empty folder.",
+        "notEnoughSpace": "Not enough free disk space in that location.",
+        "notAFolder": "Choose a folder on this computer.",
+        "busy": "Background work did not pause in time. Try again in a moment.",
+        "copyFailed": "The copy could not be completed or checked. Arunika is still using the current folder.",
+        "generic": "Something went wrong. Details are in the app log."
+      }
+    },
+    "shortcuts": {
+      "group": {
+        "general": "General",
+        "flashcards": "Flashcards",
+        "mindMap": "Mind Map"
+      },
+      "action": {
+        "closeDialog": "Close a dialog or menu",
+        "sendMessage": "Send a chat message",
+        "chooseOption": "Move through and pick a menu option",
+        "flipCard": "Flip the card",
+        "changeCard": "Previous or next card",
+        "moveNode": "Move to the previous or next topic",
+        "expandNode": "Open a topic",
+        "collapseNode": "Close a topic or go to its parent",
+        "firstLastNode": "First or last topic",
+        "askNode": "Ask about the topic in chat",
+        "zoom": "Zoom in or out"
+      },
+      "key": {
+        "space": "Space",
+        "scroll": "Scroll"
+      }
     }
   },
   "runtime": {
@@ -267,7 +316,8 @@
     "status": {
       "connected": "Connected",
       "notFound": "Not found",
-      "error": "Error"
+      "error": "Error",
+      "starting": "Starting"
     },
     "fit": {
       "fits": "Fits",
@@ -278,11 +328,12 @@
     "loaded": "Loaded",
     "modelCount_one": "{{host}} · {{count}} model installed",
     "modelCount_other": "{{host}} · {{count}} models installed",
-    "notFoundHelp": "Start the local server in LM Studio or run lms server start. Arunika checks again every 5 seconds.",
+    "notFoundHelp": "Open LM Studio to continue.",
     "errorHelp": "LM Studio answered unexpectedly: {{message}}",
     "modelMeta": "{{size}} · {{quantization}}",
     "noModels": "No models available",
-    "selectModel": "Select a model"
+    "selectModel": "Select a model",
+    "startingHelp": "Starting the LM Studio server"
   },
   "sources": {
     "selectAll": "Select all sources",

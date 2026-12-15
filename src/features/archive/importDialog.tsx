@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
 import { Modal } from "../../components/modal";
 import { tauriApi, type archiveInfo, type archiveProgress, type importMode } from "../../lib/tauriApi";
-import { ArchiveProgressBar } from "./archiveProgressBar";
-import { archiveErrorKey } from "./useArchiveTasks";
+import { ProgressRow } from "../../components/progressRow";
+import { archiveErrorKey, archivePercent } from "./useArchiveTasks";
 import styles from "./archive.module.css";
 
 type importDialogProps = {
@@ -90,7 +90,7 @@ export function ImportDialog({ path, tasks, onClose, onOpenNotebook }: importDia
       {stage.step === "importing" && (
         <>
           <p>{t("archive.importingBody", { title: stage.title })}</p>
-          {task && task.status !== "failed" && <ArchiveProgressBar task={task} label={t("archive.importing")} />}
+          {task && task.status !== "failed" && <ProgressRow label={t("archive.importing")} percent={archivePercent(task)} />}
           {done && <p className={styles.result}>{t("archive.imported", { title: stage.title })}</p>}
         </>
       )}

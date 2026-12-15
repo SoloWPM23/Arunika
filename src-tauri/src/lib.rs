@@ -154,6 +154,69 @@ async fn configureDataDir(
     Ok(currentStatus(&state))
 }
 
+/// Memindahkan folder data ke folder kosong: jeda job, salin, verifikasi, lalu beralih tanpa restart.
+#[tauri::command]
+async fn moveDataDir(app: AppHandle, state: tauri::State<'_, appState>, target: String) -> Result<appStatus, String> {
+    let configRoot = state.configRoot.clone().ok_or("config folder is not available")?;
+    let from = lockOrRecover(&state.data).as_ref().map(|opened| opened.dataDir.clone()).ok_or("data folder is not configured")?;
+    let to = PathBuf::from(&target);
+    storage::checkMoveTarget(&from, &to)?;
+    let emit = |app: &AppHandle, step: &str, progress: f64| {
+        let _ = app.emit("dataMoveProgress", json!({"step": step, "progress": progress}));
+    };
+    emit(&app, "pausing", 0.0);
+    jobWorker::setPaused(true);
+    let answers: Vec<Arc<chat::cancelSlot>> = lockOrRecover(&state.activeAnswers).values().cloned().collect();
+    for slot in answers {
+        slot.cancel().await;
+    }
+    studio::cancelCurrent().await;
+    let waitUntil = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    while jobWorker::isBusy() && std::time::Instant::now() < waitUntil {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    if jobWorker::isBusy() {
+        jobWorker::setPaused(false);
+        return Err("busy".into());
+    }
+    let worker = app.clone();
+    let moved = tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<appState>();
+        closeDataDir(&state);
+        let switched = storage::switchDataDir(&configRoot, &from, &to, &mut |progress| emit(&worker, "copying", progress));
+        let (opened, result) = match switched {
+            Ok(opened) => (Some(opened), Ok(())),
+            Err(error) => (storage::openDataDir(&from).ok(), Err(error.to_string())),
+        };
+        if let Some(opened) = &opened {
+            let _ = db::jobRepository::recoverOnStartup(&opened.connection, clock::nowMillis());
+            logging::openAppLog(&opened.dataDir);
+            *lockOrRecover(&state.sidecarLogPath) = Some(sidecarLogPathFor(&opened.dataDir));
+        }
+        *lockOrRecover(&state.data) = opened;
+        result
+    })
+    .await;
+    jobWorker::setPaused(false);
+    state.jobWake.notify_one();
+    let moved = moved.map_err(|error| error.to_string())?;
+    match &moved {
+        Ok(()) => logging::appEvent(&format!("data folder moved to {target}")),
+        Err(error) => logging::appEvent(&format!("data folder move to {target} failed: {error}")),
+    }
+    moved.map_err(|_| "copyFailed".to_string())?;
+    Ok(currentStatus(&state))
+}
+
+/// Membuka folder di File Explorer.
+#[tauri::command]
+async fn openFolder(path: String) -> Result<(), String> {
+    if !Path::new(&path).is_dir() {
+        return Err("folder not found".into());
+    }
+    std::process::Command::new("explorer").arg(&path).spawn().map(|_| ()).map_err(|error| error.to_string())
+}
+
 /// Memeriksa apakah folder berada di dalam OneDrive.
 #[tauri::command]
 async fn checkOneDrive(dataDir: String) -> Result<bool, String> {
@@ -332,6 +395,8 @@ pub fn run() {
             getAppStatus,
             configureDataDir,
             checkOneDrive,
+            moveDataDir,
+            openFolder,
             commands::notebookCommands::listNotebooks,
             commands::notebookCommands::createNotebook,
             commands::notebookCommands::renameNotebook,
@@ -394,6 +459,9 @@ pub fn run() {
             commands::studioCommands::getReportMarkdown,
             commands::studioCommands::exportReportMarkdown,
             commands::studioCommands::exportMindMapPng,
+            commands::runtimeControlCommands::startRuntimeServer,
+            commands::settingsCommands::getCollapsedPanels,
+            commands::settingsCommands::saveCollapsedPanels,
             commands::archiveCommands::getExportEstimate,
             commands::archiveCommands::exportNotebook,
             commands::archiveCommands::pickArchive,

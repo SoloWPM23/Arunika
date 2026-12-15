@@ -8,8 +8,8 @@ import { Modal } from "../../components/modal";
 import { Toggle } from "../../components/toggle";
 import { formatBytes } from "../../lib/format";
 import { tauriApi, type archiveProgress, type exportEstimate, type notebookSummary } from "../../lib/tauriApi";
-import { ArchiveProgressBar } from "./archiveProgressBar";
-import { archiveErrorKey } from "./useArchiveTasks";
+import { ProgressRow } from "../../components/progressRow";
+import { archiveErrorKey, archivePercent } from "./useArchiveTasks";
 import styles from "./archive.module.css";
 
 type shareDialogProps = {
@@ -125,7 +125,7 @@ export function ShareDialog({ notebook, tasks, onClose }: shareDialogProps) {
           <Toggle checked={false} onChange={() => {}} labelledBy={`${ids}network`} />
         </span>
       </LockedFeature>
-      {task && <ArchiveProgressBar task={task} label={t("archive.exporting")} />}
+      {task && <ProgressRow label={t("archive.exporting")} percent={archivePercent(task)} />}
       {task?.status === "done" && <p className={styles.result}>{t("archive.exported", { path: task.path })}</p>}
       {(error || task?.status === "failed") && (
         <p className={styles.error} role="alert">

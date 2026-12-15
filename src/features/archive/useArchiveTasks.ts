@@ -30,6 +30,9 @@ export function useArchiveTasks() {
   return { tasks, notice, dismissNotice };
 }
 
+// Persentase progres satu tugas arsip, 100 jika sudah selesai.
+export const archivePercent = (task: archiveProgress) => (task.status === "done" ? 100 : Math.round((task.progress ?? 0) * 100));
+
 // Kunci teks error arsip untuk UI, dengan cadangan umum untuk jenis yang tidak dikenal.
 export const archiveErrorKey = (kind: string | undefined) =>
   [

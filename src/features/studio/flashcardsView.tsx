@@ -1,5 +1,5 @@
 // Viewer Flashcards di panel tengah: balik kartu, maju mundur, tanda hafal, ulangi yang belum hafal, dan acak urutan.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, IconButton } from "../../components/button";
 import { Icon } from "../../components/icon";
@@ -37,6 +37,7 @@ export function FlashcardsView({ outputId, onClose, onOpenCitation, onCustomize,
   const [detail, setDetail] = useState<studioDetail | null>(null);
   const [states, setStates] = useState<flashcardState[]>([]);
   const [order, setOrder] = useState<number[] | null>(null);
+  const pointerButton = useRef<Element | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [position, setPosition] = useState(0);
   const [revealed, setRevealed] = useState(false);
@@ -91,9 +92,20 @@ export function FlashcardsView({ outputId, onClose, onOpenCitation, onCustomize,
   };
 
   useEffect(() => {
+    // Mencatat tombol yang ditekan dengan pointer, agar Space tetap membalik kartu selama tombol itu masih terfokus.
+    const onPointer = (event: PointerEvent) => {
+      pointerButton.current = event.target instanceof Element ? event.target.closest("button") : null;
+    };
+    window.addEventListener("pointerdown", onPointer, true);
+    return () => window.removeEventListener("pointerdown", onPointer, true);
+  }, []);
+
+  useEffect(() => {
     // Space membalik kartu, panah kiri dan kanan berpindah kartu.
     const onKey = (event: KeyboardEvent) => {
-      if (typingTarget(event.target) || !card) return;
+      if (event.key === "Tab") pointerButton.current = null;
+      const button = event.target instanceof Element ? event.target.closest("button") : null;
+      if (typingTarget(event.target) || !card || (event.key === " " && button && button !== pointerButton.current)) return;
       if (event.key === " ") setRevealed((value) => !value);
       else if (event.key === "ArrowLeft") go(current - 1);
       else if (event.key === "ArrowRight") go(current + 1);

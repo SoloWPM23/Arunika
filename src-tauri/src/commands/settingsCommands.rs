@@ -52,3 +52,15 @@ pub async fn pickDataDir(app: tauri::AppHandle, window: tauri::WebviewWindow) ->
     let folder = receiver.await.map_err(|error| error.to_string())?;
     Ok(folder.and_then(|path| path.into_path().ok()).map(|path| path.display().to_string()))
 }
+
+/// Mengambil panel notebook yang diciutkan.
+#[tauri::command]
+pub async fn getCollapsedPanels(state: tauri::State<'_, appState>) -> Result<Vec<String>, String> {
+    withConnection(&state, |conn, _| uiSettings::getCollapsedPanels(conn).map_err(|e| e.to_string()))
+}
+
+/// Menyimpan panel notebook yang diciutkan.
+#[tauri::command]
+pub async fn saveCollapsedPanels(state: tauri::State<'_, appState>, panels: Vec<String>) -> Result<(), String> {
+    withConnection(&state, |conn, _| uiSettings::saveCollapsedPanels(conn, &panels, nowMillis()).map_err(|e| e.to_string()))
+}

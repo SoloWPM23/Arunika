@@ -124,7 +124,7 @@ async fn ingestsEvalFixturesWithRealSidecarAndLmStudio() {
                 *searchable = Some(started.elapsed());
             }
         };
-        let outcome = processJob(&data, &gate, &supervisor, job, &now, &notify).await;
+        let outcome = processJob(&data, &gate, &supervisor, job, &now, &notify, &|| false).await;
         let total = started.elapsed();
         let guard = data.lock().unwrap();
         let source = getSource(&guard.as_ref().unwrap().connection, &sourceId).unwrap().unwrap();

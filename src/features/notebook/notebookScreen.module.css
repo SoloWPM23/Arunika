@@ -1,22 +1,35 @@
 /* Gaya layout notebook tiga panel, tile Studio, dan header Notes. */
 .layout {
+  --left: 320px;
+  --right: 360px;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr) 360px;
+  grid-template-columns: var(--left) minmax(0, 1fr) var(--right);
   gap: var(--space-3);
   height: calc(100vh - 56px);
   padding: var(--space-3);
 }
 
 .layoutViewer {
-  grid-template-columns: 500px minmax(0, 1fr) 360px;
+  --left: 500px;
 }
 
 .layoutNote {
-  grid-template-columns: 320px minmax(0, 1fr) 500px;
+  --right: 500px;
 }
 
-.layoutViewer.layoutNote {
-  grid-template-columns: 500px minmax(0, 1fr) 500px;
+.sourcesCollapsed {
+  --left: 56px;
+}
+
+.studioCollapsed {
+  --right: 56px;
+}
+
+.rail {
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  overflow: hidden;
 }
 
 .panel {

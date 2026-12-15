@@ -14,7 +14,6 @@
   },
   "appBar": {
     "home": "Ke daftar notebook",
-    "offline": "Offline · Berjalan di perangkat ini",
     "noModel": "Model belum terhubung",
     "lightMode": "Beralih ke mode terang",
     "darkMode": "Beralih ke mode gelap",
@@ -105,7 +104,8 @@
     "notesEmpty": "Respons yang disimpan dan catatan akan muncul di sini.",
     "collapsePanel": "Ciutkan panel",
     "configureChat": "Atur chat",
-    "chatActions": "Tindakan chat"
+    "chatActions": "Tindakan chat",
+    "expandPanel": "Buka panel {{name}}"
   },
   "studio": {
     "audioOverview": "Ringkasan Audio",
@@ -210,7 +210,6 @@
       "shortcuts": "Pintasan keyboard",
       "audio": "Audio & suara"
     },
-    "dataFolder": "Folder data",
     "theme": "Tema",
     "themeOption": {
       "light": "Terang",
@@ -255,6 +254,56 @@
       "detail": "Menyalakan server LM Studio saat Arunika dibuka, menjaga chat model dan embedding model tetap termuat, lalu melepasnya saat Arunika ditutup.",
       "noLms": "LM Studio tidak ditemukan di komputer ini. Arunika memakai server yang Anda nyalakan sendiri.",
       "remoteRuntime": "LM Studio berjalan di komputer lain, jadi Arunika tidak bisa menyalakan atau mematikannya."
+    },
+    "storage": {
+      "location": "Lokasi data",
+      "open": "Buka folder",
+      "move": "Pindahkan",
+      "size": "Ukuran data",
+      "privacy": "Notebook, sumber, catatan, dan indeks pencarian tetap di folder ini. Arunika tidak mengirim apa pun ke internet.",
+      "moveTitle": "Pindahkan folder data",
+      "moveBody": "Arunika menyalin semua notebook, sumber, dan pengaturan ke {{target}}, memeriksa salinannya, lalu beralih ke sana. Pekerjaan latar dijeda selama penyalinan. Folder saat ini tetap disimpan.",
+      "moveConfirm": "Pindahkan data",
+      "phase": {
+        "pausing": "Menjeda pekerjaan latar",
+        "copying": "Menyalin data"
+      },
+      "moved": "Arunika kini memakai {{path}}. Folder lama di {{old}} tetap disimpan; hapus sendiri jika sudah tidak diperlukan.",
+      "openOld": "Buka folder lama",
+      "errors": {
+        "sameFolder": "Folder ini sudah menjadi folder data.",
+        "insideDataFolder": "Pilih folder di luar folder data saat ini.",
+        "notEmpty": "Pilih folder yang kosong.",
+        "notEnoughSpace": "Ruang disk di lokasi itu tidak cukup.",
+        "notAFolder": "Pilih folder di komputer ini.",
+        "busy": "Pekerjaan latar belum berhenti tepat waktu. Coba lagi sebentar lagi.",
+        "copyFailed": "Penyalinan tidak bisa diselesaikan atau diperiksa. Arunika tetap memakai folder saat ini.",
+        "generic": "Terjadi masalah. Detailnya ada di log aplikasi."
+      }
+    },
+    "shortcuts": {
+      "group": {
+        "general": "Umum",
+        "flashcards": "Flashcard",
+        "mindMap": "Peta Pikiran"
+      },
+      "action": {
+        "closeDialog": "Tutup dialog atau menu",
+        "sendMessage": "Kirim pesan chat",
+        "chooseOption": "Bergerak dan memilih opsi menu",
+        "flipCard": "Balik kartu",
+        "changeCard": "Kartu sebelumnya atau berikutnya",
+        "moveNode": "Ke topik sebelumnya atau berikutnya",
+        "expandNode": "Buka topik",
+        "collapseNode": "Tutup topik atau ke induknya",
+        "firstLastNode": "Topik pertama atau terakhir",
+        "askNode": "Tanyakan topik di chat",
+        "zoom": "Perbesar atau perkecil"
+      },
+      "key": {
+        "space": "Spasi",
+        "scroll": "Gulir"
+      }
     }
   },
   "runtime": {
@@ -263,7 +312,8 @@
     "status": {
       "connected": "Terhubung",
       "notFound": "Tidak ditemukan",
-      "error": "Galat"
+      "error": "Galat",
+      "starting": "Menyalakan"
     },
     "fit": {
       "fits": "Muat",
@@ -273,11 +323,12 @@
     "tested": "Teruji dengan Arunika",
     "loaded": "Dimuat",
     "modelCount_other": "{{host}} · {{count}} model terpasang",
-    "notFoundHelp": "Nyalakan server lokal di LM Studio atau jalankan lms server start. Arunika memeriksa lagi setiap 5 detik.",
+    "notFoundHelp": "Buka LM Studio untuk melanjutkan.",
     "errorHelp": "LM Studio memberi jawaban tak terduga: {{message}}",
     "modelMeta": "{{size}} · {{quantization}}",
     "noModels": "Tidak ada model",
-    "selectModel": "Pilih model"
+    "selectModel": "Pilih model",
+    "startingHelp": "Menyalakan server LM Studio"
   },
   "sources": {
     "selectAll": "Pilih semua sumber",

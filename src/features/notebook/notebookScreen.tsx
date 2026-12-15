@@ -7,6 +7,7 @@ import { LockedFeature } from "../../components/lockedFeature";
 import { Modal } from "../../components/modal";
 import {
   tauriApi,
+  type collapsiblePanel,
   type chatCitation,
   type note,
   type notebookSummary,
@@ -136,6 +137,19 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const [openOutput, setOpenOutput] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState<{ kind: studioType; template?: reportTemplate } | null>(null);
   const [queuedQuestion, setQueuedQuestion] = useState<{ id: number; text: string } | null>(null);
+  const [collapsed, setCollapsed] = useState<collapsiblePanel[]>([]);
+
+  useEffect(() => {
+    void tauriApi.getCollapsedPanels().then(setCollapsed).catch(() => {});
+  }, []);
+
+  // Menciutkan atau membuka panel, menutup pesan error yang sudah dibaca, lalu menyimpan pilihannya untuk semua notebook.
+  const togglePanel = (panel: collapsiblePanel) => {
+    setError(null);
+    const next = collapsed.includes(panel) ? collapsed.filter((item) => item !== panel) : [...collapsed, panel];
+    setCollapsed(next);
+    void tauriApi.saveCollapsedPanels(next).catch((reason) => setError(String(reason)));
+  };
 
   // Memuat ulang daftar sumber.
   const refresh = useCallback(() => {
@@ -220,6 +234,8 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const editingNote = openNote === "new" || shownNote !== undefined;
 
   const viewed = sources.find((source) => source.id === viewing);
+  const sourcesCollapsed = collapsed.includes("sources") && !viewed && !error;
+  const studioCollapsed = collapsed.includes("studio") && !editingNote;
   const usableSourceCount = sources.filter((source) => source.status === "ready" && source.isSelected).length;
   const withoutGuide = sources.filter((source) => source.status === "summarizing" && source.isSelected).length;
   const studioBlocked = usableSourceCount + withoutGuide === 0 ? t("studio.noSources") : null;
@@ -249,59 +265,80 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
 
   return (
     <main
-      className={[styles.layout, viewed && styles.layoutViewer, editingNote && styles.layoutNote]
+      className={[
+        styles.layout,
+        viewed && styles.layoutViewer,
+        editingNote && styles.layoutNote,
+        sourcesCollapsed && styles.sourcesCollapsed,
+        studioCollapsed && styles.studioCollapsed,
+      ]
         .filter(Boolean)
         .join(" ")}
     >
-      <section className={styles.panel} aria-label={t("notebook.sources")}>
-        {viewed ? (
-          <div className={styles.viewerHeader}>
-            <IconButton icon="chevronLeft" label={t("viewer.back")} onClick={() => openSource(null)} />
-            <h2 className={styles.viewerTitle}>{viewed.title}</h2>
-            <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} disabled />
-          </div>
-        ) : (
-          <PanelHeader title={t("notebook.sources")}>
-            <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} disabled />
-          </PanelHeader>
-        )}
-        {!viewed && (
-          <div className={styles.sourceActions}>
-            <Button icon="plus" onClick={() => setAdding(true)}>
-              {t("notebook.addSource")}
-            </Button>
-            <LockedFeature>
-              <Button icon="compass" tabIndex={-1}>
-                {t("notebook.discover")}
-                <Icon name="lock" size={14} />
+      {sourcesCollapsed ? (
+        <section className={`${styles.panel} ${styles.rail}`} aria-label={t("notebook.sources")}>
+          <IconButton small icon="panelLeft" label={t("notebook.expandPanel", { name: t("notebook.sources") })} onClick={() => togglePanel("sources")} />
+          <IconButton small icon="plus" label={t("notebook.addSource")} onClick={() => setAdding(true)} />
+        </section>
+      ) : (
+        <section className={styles.panel} aria-label={t("notebook.sources")}>
+          {viewed ? (
+            <div className={styles.viewerHeader}>
+              <IconButton icon="chevronLeft" label={t("viewer.back")} onClick={() => openSource(null)} />
+              <h2 className={styles.viewerTitle}>{viewed.title}</h2>
+              <IconButton
+                small
+                icon="panelLeft"
+                label={t("notebook.collapsePanel")}
+                onClick={() => {
+                  openSource(null);
+                  togglePanel("sources");
+                }}
+              />
+            </div>
+          ) : (
+            <PanelHeader title={t("notebook.sources")}>
+              <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} onClick={() => togglePanel("sources")} />
+            </PanelHeader>
+          )}
+          {!viewed && (
+            <div className={styles.sourceActions}>
+              <Button icon="plus" onClick={() => setAdding(true)}>
+                {t("notebook.addSource")}
               </Button>
-            </LockedFeature>
-          </div>
-        )}
-        {error && (
-          <p className={styles.error} role="alert">
-            {error}
-          </p>
-        )}
-        {viewed ? (
-          <SourceViewer
-            key={viewed.id}
-            sourceId={viewed.id}
-            highlight={cited ?? undefined}
-            citedNumber={cited?.number}
-          />
-        ) : sources.length === 0 ? (
-          <p className={styles.empty}>{t("notebook.sourcesEmpty")}</p>
-        ) : (
-          <SourceList
-            notebookId={notebook.id}
-            sources={sources}
-            embeddingModel={embeddingModel}
-            onOpenSource={openSource}
-            onError={setError}
-          />
-        )}
-      </section>
+              <LockedFeature>
+                <Button icon="compass" tabIndex={-1}>
+                  {t("notebook.discover")}
+                  <Icon name="lock" size={14} />
+                </Button>
+              </LockedFeature>
+            </div>
+          )}
+          {error && (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          )}
+          {viewed ? (
+            <SourceViewer
+              key={viewed.id}
+              sourceId={viewed.id}
+              highlight={cited ?? undefined}
+              citedNumber={cited?.number}
+            />
+          ) : sources.length === 0 ? (
+            <p className={styles.empty}>{t("notebook.sourcesEmpty")}</p>
+          ) : (
+            <SourceList
+              notebookId={notebook.id}
+              sources={sources}
+              embeddingModel={embeddingModel}
+              onOpenSource={openSource}
+              onError={setError}
+            />
+          )}
+        </section>
+      )}
 
       {shownOutput && (
         <section className={styles.panel} aria-label={t(`studio.typeName.${shownOutput.type}`)}>
@@ -350,58 +387,77 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
         queuedQuestion={queuedQuestion}
       />
 
-      <section className={styles.panel} aria-label={t("notebook.studio")}>
-        {editingNote ? (
-          <NoteView
-            key={openNote}
-            notebookId={notebook.id}
-            note={shownNote ?? null}
-            onClose={() => setOpenNote(null)}
-            onOpenCitation={openCitation}
-          />
-        ) : (
-          <>
-            <PanelHeader title={t("notebook.studio")}>
-              <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} disabled />
-            </PanelHeader>
-            <div className={styles.studioGrid}>
-              {studioTiles.map((tile) => (
-                <StudioTile
-                  key={tile.key}
-                  tile={tile}
-                  blocked={studioBlocked}
-                  onGenerate={() => tile.kind && void generate(tile.kind)}
-                  onCustomize={() => tile.kind && setCustomizing({ kind: tile.kind })}
-                />
-              ))}
-            </div>
-            <div className={styles.notesHeader}>
-              <h3 className={styles.notesTitle}>{t("notebook.notes")}</h3>
-              <Button variant="ghost" icon="plus" onClick={() => setOpenNote("new")}>
-                {t("notebook.addNote")}
-              </Button>
-            </div>
-            {notes.length + outputs.length === 0 ? (
-              <p className={styles.empty}>{t("notebook.notesEmpty")}</p>
-            ) : (
-              <NotesList
-                notes={notes}
-                onOpen={setOpenNote}
-                outputs={outputs}
-                renderOutput={(output) => (
-                  <StudioOutputCard
-                    output={output}
-                    withoutGuide={withoutGuide}
-                    onOpen={() => setOpenOutput(output.id)}
-                    onRetry={() => runStudioAction(tauriApi.retryStudioOutput(output.id))}
-                    onDelete={() => runStudioAction(tauriApi.deleteStudioOutput(output.id))}
-                  />
-                )}
+      {studioCollapsed ? (
+        <section className={`${styles.panel} ${styles.rail}`} aria-label={t("notebook.studio")}>
+          <IconButton small icon="panelLeft" label={t("notebook.expandPanel", { name: t("notebook.studio") })} onClick={() => togglePanel("studio")} />
+          {studioTiles
+            .filter((tile) => tile.kind)
+            .map((tile) => (
+              <IconButton
+                key={tile.key}
+                small
+                icon={tile.icon}
+                label={studioBlocked ?? t(`studio.${tile.key}`)}
+                disabled={!!studioBlocked}
+                onClick={() => tile.kind && void generate(tile.kind)}
               />
-            )}
-          </>
-        )}
-      </section>
+            ))}
+          <IconButton small icon="plus" label={t("notebook.addNote")} onClick={() => setOpenNote("new")} />
+        </section>
+      ) : (
+        <section className={styles.panel} aria-label={t("notebook.studio")}>
+          {editingNote ? (
+            <NoteView
+              key={openNote}
+              notebookId={notebook.id}
+              note={shownNote ?? null}
+              onClose={() => setOpenNote(null)}
+              onOpenCitation={openCitation}
+            />
+          ) : (
+            <>
+              <PanelHeader title={t("notebook.studio")}>
+                <IconButton small icon="panelLeft" label={t("notebook.collapsePanel")} onClick={() => togglePanel("studio")} />
+              </PanelHeader>
+              <div className={styles.studioGrid}>
+                {studioTiles.map((tile) => (
+                  <StudioTile
+                    key={tile.key}
+                    tile={tile}
+                    blocked={studioBlocked}
+                    onGenerate={() => tile.kind && void generate(tile.kind)}
+                    onCustomize={() => tile.kind && setCustomizing({ kind: tile.kind })}
+                  />
+                ))}
+              </div>
+              <div className={styles.notesHeader}>
+                <h3 className={styles.notesTitle}>{t("notebook.notes")}</h3>
+                <Button variant="ghost" icon="plus" onClick={() => setOpenNote("new")}>
+                  {t("notebook.addNote")}
+                </Button>
+              </div>
+              {notes.length + outputs.length === 0 ? (
+                <p className={styles.empty}>{t("notebook.notesEmpty")}</p>
+              ) : (
+                <NotesList
+                  notes={notes}
+                  onOpen={setOpenNote}
+                  outputs={outputs}
+                  renderOutput={(output) => (
+                    <StudioOutputCard
+                      output={output}
+                      withoutGuide={withoutGuide}
+                      onOpen={() => setOpenOutput(output.id)}
+                      onRetry={() => runStudioAction(tauriApi.retryStudioOutput(output.id))}
+                      onDelete={() => runStudioAction(tauriApi.deleteStudioOutput(output.id))}
+                    />
+                  )}
+                />
+              )}
+            </>
+          )}
+        </section>
+      )}
       {adding && <AddSourcesDialog notebookId={notebook.id} onClose={() => setAdding(false)} />}
       {customizing && (
         <CustomizeDialog

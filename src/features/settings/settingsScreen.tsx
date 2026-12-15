@@ -4,14 +4,17 @@ import { useTranslation } from "react-i18next";
 import { getVersion } from "@tauri-apps/api/app";
 import { Icon } from "../../components/icon";
 import { LockedFeature } from "../../components/lockedFeature";
+import { SelectMenu } from "../../components/selectMenu";
 import type { appStatus, runtimeOverview, uiLanguage } from "../../lib/tauriApi";
 import type { themePreference } from "../../lib/theme";
 import { ModelsSettings } from "./modelsSettings";
 import { RuntimeControlSetting } from "./runtimeControlSetting";
+import { ShortcutsSettings } from "./shortcutsSettings";
+import { StorageSettings } from "./storageSettings";
 import styles from "./settingsScreen.module.css";
 
 // Bagian Settings yang bisa dibuka.
-export type settingsSection = "general" | "appearance" | "models" | "language" | "about";
+export type settingsSection = "general" | "appearance" | "models" | "language" | "storage" | "shortcuts" | "about";
 
 type settingsScreenProps = {
   status: appStatus;
@@ -23,6 +26,7 @@ type settingsScreenProps = {
   onRuntimeChange: (runtime: runtimeOverview) => void;
   managedRuntime: boolean;
   initialSection?: settingsSection;
+  onStatusChange: (status: appStatus) => void;
 };
 
 // Item menu Settings beserta statusnya: siap, belum dibuat, atau terkunci.
@@ -35,8 +39,8 @@ const navItems: navItem[] = [
   { key: "models", icon: "cpu", state: "ready" },
   { key: "audio", icon: "volume", state: "locked" },
   { key: "language", icon: "languages", state: "ready" },
-  { key: "storage", icon: "shield", state: "later" },
-  { key: "shortcuts", icon: "keyboard", state: "later" },
+  { key: "storage", icon: "shield", state: "ready" },
+  { key: "shortcuts", icon: "keyboard", state: "ready" },
   { key: "about", icon: "info", state: "ready" },
 ];
 
@@ -55,6 +59,7 @@ export function SettingsScreen({
   runtime,
   onRuntimeChange,
   managedRuntime,
+  onStatusChange,
   initialSection = "appearance",
 }: settingsScreenProps) {
   const { t } = useTranslation();
@@ -107,12 +112,6 @@ export function SettingsScreen({
         <h1 className={styles.heading}>{t(`settings.section.${active}`)}</h1>
         {active === "general" && (
           <div className={styles.rows}>
-            <div className={styles.row}>
-              <div>
-                <p className={styles.rowTitle}>{t("settings.dataFolder")}</p>
-                <p className={styles.rowDetail}>{status.dataDir}</p>
-              </div>
-            </div>
             <RuntimeControlSetting />
           </div>
         )}
@@ -140,23 +139,20 @@ export function SettingsScreen({
         )}
         {active === "language" && (
           <div className={styles.row}>
-            <label className={styles.rowTitle} htmlFor="uiLanguage">
-              {t("settings.uiLanguage")}
-            </label>
-            <select
-              id="uiLanguage"
-              className={styles.select}
-              value={language}
-              onChange={(event) => onChangeLanguage(event.target.value as uiLanguage)}
-            >
-              {languages.map((option) => (
-                <option key={option} value={option}>
-                  {t(`settings.languageOption.${option}`)}
-                </option>
-              ))}
-            </select>
+            <span className={styles.rowTitle}>{t("settings.uiLanguage")}</span>
+            <div className={styles.select}>
+              <SelectMenu
+                label={t("settings.uiLanguage")}
+                icon="languages"
+                options={languages.map((option) => ({ value: option, label: t(`settings.languageOption.${option}`) }))}
+                value={language}
+                onChange={onChangeLanguage}
+              />
+            </div>
           </div>
         )}
+        {active === "storage" && <StorageSettings status={status} onStatusChange={onStatusChange} />}
+        {active === "shortcuts" && <ShortcutsSettings />}
         {active === "about" && (
           <div className={styles.row}>
             <div>

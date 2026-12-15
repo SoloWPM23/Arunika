@@ -301,6 +301,7 @@ export function App() {
           onRuntimeChange={setRuntime}
           managedRuntime={!!control?.enabled && control.availability === "available"}
           initialSection={screen.section}
+          onStatusChange={setStatus}
         />
       )}
       {sharing && (

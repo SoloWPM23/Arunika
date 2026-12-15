@@ -109,6 +109,20 @@ pub struct startupOutcome {
     pub issue: Option<startupIssue>,
 }
 
+/// Menyalakan server lalu memastikan server menjawab.
+async fn startServerChecked(io: &impl controlIo, baseUrl: &str) -> Result<(), String> {
+    io.startServer(baseUrl).await?;
+    if io.serverReachable(baseUrl).await { Ok(()) } else { Err(format!("the server did not answer at {baseUrl}")) }
+}
+
+/// Menyalakan server jika belum menjawab; true jika Arunika yang menyalakannya.
+pub async fn ensureServer(io: &impl controlIo, baseUrl: &str) -> Result<bool, String> {
+    if io.serverReachable(baseUrl).await {
+        return Ok(false);
+    }
+    startServerChecked(io, baseUrl).await.map(|_| true)
+}
+
 /// Menyalakan server jika perlu, lalu memuat chat model dan embedding model.
 pub async fn runStartup(io: &impl controlIo, target: &managedModels, report: impl Fn(startupProgress)) -> startupOutcome {
     let mut progress = startupProgress { total: 3, ..startupProgress::checking() };
@@ -124,12 +138,7 @@ pub async fn runStartup(io: &impl controlIo, target: &managedModels, report: imp
     if !io.serverReachable(&target.baseUrl).await {
         progress.step = startupStep::startingServer;
         report(progress.clone());
-        let started = match io.startServer(&target.baseUrl).await {
-            Ok(()) if io.serverReachable(&target.baseUrl).await => Ok(()),
-            Ok(()) => Err(format!("the server did not answer at {}", target.baseUrl)),
-            Err(error) => Err(error),
-        };
-        if let Err(detail) = started {
+        if let Err(detail) = startServerChecked(io, &target.baseUrl).await {
             outcome.issue = Some(startupIssue { kind: issueKind::serverStart, model: None, detail });
             report(finish(progress, outcome.issue.clone()));
             return outcome;
@@ -275,6 +284,17 @@ mod tests {
     /// Membuat instance termuat untuk tes.
     fn instance(key: &str, context: u64) -> loadedInstance {
         loadedInstance { modelKey: key.into(), instanceId: key.into(), contextLength: Some(context) }
+    }
+
+    /// Server yang mati dinyalakan dan ditandai milik Arunika; server yang menyala dibiarkan.
+    #[tokio::test]
+    async fn ensureServerStartsOnlyAStoppedServer() {
+        let io = fakeIo::default();
+        assert_eq!(ensureServer(&io, "http://127.0.0.1:505").await, Ok(true));
+        assert_eq!(ensureServer(&io, "http://127.0.0.1:505").await, Ok(false));
+        assert_eq!(*io.calls.borrow(), ["start"]);
+        let failing = fakeIo { startFails: true, ..fakeIo::default() };
+        assert_eq!(ensureServer(&failing, "http://127.0.0.1:505").await, Err("lms failed".into()));
     }
 
     /// Startup menyalakan server lalu memuat kedua model.

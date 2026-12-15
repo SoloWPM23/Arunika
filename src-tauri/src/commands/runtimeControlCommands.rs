@@ -159,7 +159,7 @@ pub async fn runStartupFlow(app: AppHandle) {
     }
 }
 
-/// Melepas model lama dan memuat model baru di latar.
+/// Menyalakan server jika perlu, lalu melepas model lama dan memuat model baru di latar.
 pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, next: Option<managedModels>) {
     let (Some(next), Some(io)) = (next, lmsIo()) else { return };
     if previous.as_ref() == Some(&next) {
@@ -167,13 +167,49 @@ pub(crate) fn spawnModelChange(app: AppHandle, previous: Option<managedModels>, 
     }
     tauri::async_runtime::spawn(async move {
         let _serial = runtimeOperations.lock().await;
-        let result = runtimeLifecycle::applyModelChange(&io, previous.as_ref(), &next).await;
-        if let Err(detail) = result {
-            lockOrRecover(&app.state::<appState>().control).issue =
-                Some(startupIssue { kind: runtimeLifecycle::issueKind::modelLoad, model: None, detail });
+        let issue = match runtimeLifecycle::ensureServer(&io, &next.baseUrl).await {
+            Err(detail) => Some(startupIssue { kind: runtimeLifecycle::issueKind::serverStart, model: None, detail }),
+            Ok(started) => {
+                if started {
+                    lockOrRecover(&app.state::<appState>().control).startedServer = true;
+                }
+                runtimeLifecycle::applyModelChange(&io, previous.as_ref(), &next)
+                    .await
+                    .err()
+                    .map(|detail| startupIssue { kind: runtimeLifecycle::issueKind::modelLoad, model: None, detail })
+            }
+        };
+        if issue.is_some() {
+            lockOrRecover(&app.state::<appState>().control).issue = issue;
         }
         let _ = app.emit("runtimeModelsChanged", ());
     });
+}
+
+/// Menyalakan server LM Studio dari onboarding jika kendali otomatis aktif; true jika server kini menjawab.
+#[tauri::command]
+pub async fn startRuntimeServer(state: tauri::State<'_, appState>) -> Result<bool, String> {
+    let (saved, enabled) = withConnection(&state, |conn, _| {
+        let saved = settingsStore::getRuntimeSettings(conn).map_err(|e| e.to_string())?.baseUrl;
+        Ok((saved, settingsStore::getAutoManageRuntime(conn).map_err(|e| e.to_string())?))
+    })?;
+    let Some(io) = lmsIo().filter(|_| enabled) else { return Ok(false) };
+    let candidates = crate::runtimeProbe::candidateUrls(saved.as_deref(), crate::runtimeProbe::lmStudioConfigPath().as_deref());
+    let Some(baseUrl) = candidates.first() else { return Ok(false) };
+    let _serial = runtimeOperations.lock().await;
+    match runtimeLifecycle::ensureServer(&io, baseUrl).await {
+        Ok(started) => {
+            if started {
+                lockOrRecover(&state.control).startedServer = true;
+                appEvent(&format!("LM Studio server started from onboarding at {baseUrl}"));
+            }
+            Ok(true)
+        }
+        Err(detail) => {
+            appEvent(&format!("starting the LM Studio server from onboarding failed: {detail}"));
+            Ok(false)
+        }
+    }
 }
 
 /// Melepas model dan mematikan server jika Arunika yang menyalakannya, setelah operasi LM Studio lain selesai.

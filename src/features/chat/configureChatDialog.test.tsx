@@ -19,7 +19,8 @@ describe("ConfigureChatDialog", () => {
     render(<ConfigureChatDialog notebookId="n1" onClose={onClose} />);
     fireEvent.click(await screen.findByRole("radio", { name: /Learning guide/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Longer" }));
-    fireEvent.change(screen.getByRole("combobox", { name: /Output language/ }), { target: { value: "id" } });
+    fireEvent.click(screen.getByRole("button", { name: "Output language" }));
+    fireEvent.click(screen.getByRole("option", { name: /Bahasa Indonesia/ }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Save" }));
     });

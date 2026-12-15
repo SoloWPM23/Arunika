@@ -62,32 +62,6 @@ label.option {
   padding: var(--space-4) var(--space-5);
 }
 
-.progressRow {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-
-.progressLabel {
-  display: flex;
-  justify-content: space-between;
-  color: var(--text-secondary);
-  font: var(--text-caption);
-}
-
-.percent {
-  font-variant-numeric: tabular-nums;
-}
-
-.progress {
-  composes: progress from "../studio/studioOutputCard.module.css";
-}
-
-.value {
-  composes: value from "../studio/studioOutputCard.module.css";
-}
-
 .result {
   color: var(--text-secondary);
   font: var(--text-caption);

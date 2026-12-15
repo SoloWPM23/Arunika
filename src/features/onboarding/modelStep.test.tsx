@@ -5,7 +5,7 @@ import type { runtimeModel, runtimeOverview } from "../../lib/tauriApi";
 import { ModelStep } from "./modelStep";
 
 // Tiruan tauriApi untuk langkah model.
-const api = vi.hoisted(() => ({ detectRuntime: vi.fn(), saveRuntimeSettings: vi.fn() }));
+const api = vi.hoisted(() => ({ detectRuntime: vi.fn(), saveRuntimeSettings: vi.fn(), startRuntimeServer: vi.fn() }));
 vi.mock("../../lib/tauriApi", () => ({ tauriApi: api }));
 
 // Membuat model contoh.
@@ -81,15 +81,25 @@ describe("ModelStep", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
-  it("shows instructions and checks again every 5 seconds when LM Studio is not found (ONB-06)", async () => {
+  it("starts the LM Studio server once and lists models when it answers (ONB-06)", async () => {
+    api.startRuntimeServer.mockResolvedValue(true);
+    api.detectRuntime.mockResolvedValueOnce(overview({ status: "notFound", chatModels: [], embeddingModels: [] })).mockResolvedValue(overview());
+    render(<ModelStep onBack={vi.fn()} onFinished={vi.fn()} />);
+    expect(await screen.findByText("Connected")).toBeInTheDocument();
+    expect(api.startRuntimeServer).toHaveBeenCalledTimes(1);
+    expect(api.detectRuntime).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a short instruction and checks again every 5 seconds when LM Studio is not found (ONB-06)", async () => {
     vi.useFakeTimers();
+    api.startRuntimeServer.mockResolvedValue(false);
     api.detectRuntime.mockResolvedValue(overview({ status: "notFound", chatModels: [], embeddingModels: [] }));
     render(<ModelStep onBack={vi.fn()} onFinished={vi.fn()} />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(screen.getByText("Not found")).toBeInTheDocument();
-    expect(screen.getByText(/lms server start/)).toBeInTheDocument();
+    expect(screen.getByText("Open LM Studio to continue.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     expect(api.detectRuntime).toHaveBeenCalledTimes(1);
     api.detectRuntime.mockResolvedValue(overview());

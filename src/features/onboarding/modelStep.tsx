@@ -1,5 +1,5 @@
 // Langkah onboarding kedua: menghubungkan LM Studio dan memilih chat model serta embedding model.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
 import { Icon } from "../../components/icon";
@@ -24,12 +24,22 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
   const [checking, setChecking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const triedStart = useRef(false);
 
-  // Mendeteksi LM Studio dan memilih model bawaan.
+  // Mendeteksi LM Studio, menyalakan servernya sekali jika belum menyala, lalu memilih model bawaan.
   const detect = useCallback(async () => {
     setChecking(true);
     try {
-      const next = await tauriApi.detectRuntime();
+      let next = await tauriApi.detectRuntime();
+      if (next.status === "notFound" && !triedStart.current) {
+        triedStart.current = true;
+        setRuntime(next);
+        setStarting(true);
+        const started = await tauriApi.startRuntimeServer().catch(() => false);
+        setStarting(false);
+        if (started) next = await tauriApi.detectRuntime();
+      }
       setRuntime(next);
       setChatModel((current) => defaultModel(next.chatModels, current ?? next.settings.chatModel));
       setEmbeddingModel((current) => defaultModel(next.embeddingModels, current ?? next.settings.embeddingModel));
@@ -79,8 +89,10 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
           host: hostOf(runtime.baseUrl),
           count: runtime.chatModels.length + runtime.embeddingModels.length,
         })
-      : runtime.status === "notFound"
-        ? t("runtime.notFoundHelp")
+      : starting
+        ? t("runtime.startingHelp")
+        : runtime.status === "notFound"
+          ? t("runtime.notFoundHelp")
         : t("runtime.errorHelp", { message: runtime.message ?? "" });
 
   return (
@@ -96,7 +108,10 @@ export function ModelStep({ onBack, onFinished }: modelStepProps) {
             <span className={styles.radioOn} aria-hidden="true" />
             <span className={styles.runtimeName}>{t("runtime.lmStudio")}</span>
             {runtime && (
-              <StatusBadge tone={statusTone[runtime.status]} label={t(`runtime.status.${runtime.status}`)} />
+              <StatusBadge
+                tone={statusTone[runtime.status]}
+                label={starting ? t("runtime.status.starting") : t(`runtime.status.${runtime.status}`)}
+              />
             )}
           </span>
           <span className={styles.runtimeDetail}>{detail}</span>

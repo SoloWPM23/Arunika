@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/button";
-import { Icon } from "../../components/icon";
 import { Modal } from "../../components/modal";
+import { SelectMenu } from "../../components/selectMenu";
 import { tauriApi, type chatConfig, type chatStyle, type responseLength, type uiLanguage } from "../../lib/tauriApi";
 import styles from "./configureChatDialog.module.css";
 
@@ -128,24 +128,17 @@ export function ConfigureChatDialog({ notebookId, onClose }: configureChatDialog
             </div>
           </div>
 
-          <label className={styles.group}>
+          <div className={styles.group}>
             <span className={styles.label}>{t("configure.language")}</span>
-            <span className={styles.select}>
-              <Icon name="languages" size={18} />
-              <select
-                value={config.outputLanguage}
-                onChange={(event) => setConfig({ ...config, outputLanguage: event.target.value as uiLanguage })}
-              >
-                {languages.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(`configure.language${option.key}`)}
-                  </option>
-                ))}
-              </select>
-              <Icon name="chevronDown" size={18} />
-            </span>
+            <SelectMenu
+              label={t("configure.language")}
+              icon="languages"
+              options={languages.map((option) => ({ value: option.value, label: t(`configure.language${option.key}`) }))}
+              value={config.outputLanguage}
+              onChange={(outputLanguage) => setConfig({ ...config, outputLanguage })}
+            />
             <span className={styles.help}>{t("configure.languageHelp")}</span>
-          </label>
+          </div>
         </div>
       )}
       {error && (

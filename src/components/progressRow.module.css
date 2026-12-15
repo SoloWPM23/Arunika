@@ -1,0 +1,26 @@
+/* Gaya baris progres bersama untuk arsip dan pindah folder data. */
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font: var(--text-caption);
+}
+
+.percent {
+  font-variant-numeric: tabular-nums;
+}
+
+.progress {
+  composes: progress from "../features/studio/studioOutputCard.module.css";
+}
+
+.value {
+  composes: value from "../features/studio/studioOutputCard.module.css";
+}

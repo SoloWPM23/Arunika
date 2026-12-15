@@ -1,4 +1,4 @@
-//! Pengaturan bahasa dan tema UI di tabel settings.
+//! Pengaturan bahasa, tema, dan panel yang diciutkan di tabel settings.
 use super::dbError;
 use super::settingsRepository::{getSetting, setSetting};
 use rusqlite::Connection;
@@ -9,6 +9,8 @@ use serde_json::Value;
 pub const supportedLanguages: [&str; 2] = ["en", "id"];
 /// Tema UI yang didukung.
 pub const supportedThemes: [&str; 3] = ["light", "dark", "system"];
+/// Panel notebook yang bisa diciutkan.
+pub const collapsiblePanels: [&str; 2] = ["sources", "studio"];
 
 /// Pengaturan bahasa dan tema UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,6 +56,26 @@ pub fn saveUiSettings(conn: &Connection, settings: &uiSettings, now: i64) -> Res
     Ok(())
 }
 
+/// Membaca panel yang diciutkan, tanpa nilai yang tidak dikenal.
+pub fn getCollapsedPanels(conn: &Connection) -> Result<Vec<String>, dbError> {
+    Ok(match getSetting(conn, "ui.collapsedPanels")? {
+        Some(Value::Array(items)) => collapsiblePanels
+            .iter()
+            .filter(|panel| items.iter().any(|item| item.as_str() == Some(**panel)))
+            .map(|panel| panel.to_string())
+            .collect(),
+        _ => Vec::new(),
+    })
+}
+
+/// Memvalidasi lalu menyimpan panel yang diciutkan.
+pub fn saveCollapsedPanels(conn: &Connection, panels: &[String], now: i64) -> Result<(), dbError> {
+    if let Some(unknown) = panels.iter().find(|panel| !collapsiblePanels.contains(&panel.as_str())) {
+        return Err(dbError::invalid(format!("unknown panel {unknown}")));
+    }
+    setSetting(conn, "ui.collapsedPanels", &Value::from(panels.to_vec()), now)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +87,19 @@ mod tests {
         let mut conn = openDatabase(&dir.path().join("arunika.db")).unwrap();
         migrate(&mut conn, &dir.path().join("backups"), 0).unwrap();
         conn
+    }
+
+    /// Panel yang diciutkan tersimpan, nilai yang tidak dikenal ditolak atau diabaikan.
+    #[test]
+    fn collapsedPanelsRoundTrip() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = migrated(&dir);
+        assert!(getCollapsedPanels(&conn).unwrap().is_empty());
+        saveCollapsedPanels(&conn, &["studio".into()], 1).unwrap();
+        assert_eq!(getCollapsedPanels(&conn).unwrap(), vec!["studio"]);
+        assert!(saveCollapsedPanels(&conn, &["chat".into()], 1).is_err());
+        setSetting(&conn, "ui.collapsedPanels", &json!(["chat", "sources"]), 1).unwrap();
+        assert_eq!(getCollapsedPanels(&conn).unwrap(), vec!["sources"]);
     }
 
     /// Bawaan dipakai jika belum ada atau tidak valid.

@@ -83,6 +83,18 @@ describe("FlashcardsView", () => {
     expect(screen.getByRole("button", { name: "Open passage 1" })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "ArrowRight" });
     expect(screen.getByText("What grows with context?")).toBeInTheDocument();
+    const known = screen.getByRole("button", { name: "Mark as known" });
+    known.focus();
+    fireEvent.keyDown(known, { key: " " });
+    expect(screen.getByText("What grows with context?")).toBeInTheDocument();
+    fireEvent.pointerDown(known);
+    fireEvent.keyDown(known, { key: " " });
+    expect(screen.getByText("The KV cache.")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.pointerDown(known);
+    fireEvent.keyDown(known, { key: "Tab" });
+    fireEvent.keyDown(known, { key: " " });
+    expect(screen.getByText("What grows with context?")).toBeInTheDocument();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Mark as not known yet" })));
     expect(api.setFlashcardState).toHaveBeenCalledWith("o1", 1, "unknown");
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Review not known (1)" })));

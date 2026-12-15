@@ -13,7 +13,7 @@ use crate::studio::{runStudioJob, studioBackend};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::path::Path;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -56,6 +56,7 @@ pub async fn processJob<B: ingestBackend + studioBackend>(
     mut job: job,
     now: &(dyn Fn() -> i64 + Sync),
     notify: &(dyn Fn(&job) + Sync),
+    stop: &(dyn Fn() -> bool + Sync),
 ) -> jobOutcome {
     let outcome = loop {
         let result = if job.kind == "generateStudio" {
@@ -67,7 +68,7 @@ pub async fn processJob<B: ingestBackend + studioBackend>(
             }
         };
         match result {
-            Ok(stepResult::next) if crate::appShutdown::isShuttingDown() => break jobOutcome::gone,
+            Ok(stepResult::next) if stop() => break jobOutcome::gone,
             Ok(stepResult::next) => notify(&job),
             Ok(stepResult::done) => {
                 lockData(data, |conn| jobRepository::succeed(conn, &job.id, now()));
@@ -105,6 +106,21 @@ pub async fn processJob<B: ingestBackend + studioBackend>(
     outcome
 }
 
+/// Penanda bahwa worker tidak boleh mengambil atau melanjutkan job, misalnya selama folder data dipindah.
+static paused: AtomicBool = AtomicBool::new(false);
+/// Penanda bahwa worker sedang memproses satu job.
+static busy: AtomicBool = AtomicBool::new(false);
+
+/// Menjeda atau melanjutkan worker; job yang terputus berhenti setelah langkahnya selesai.
+pub fn setPaused(value: bool) {
+    paused.store(value, Ordering::SeqCst);
+}
+
+/// Apakah worker masih memproses job.
+pub fn isBusy() -> bool {
+    busy.load(Ordering::SeqCst)
+}
+
 /// Loop worker yang memulihkan job saat start lalu memproses antrian.
 pub async fn runWorker<B: ingestBackend + studioBackend>(
     data: &dataSlot,
@@ -122,10 +138,15 @@ pub async fn runWorker<B: ingestBackend + studioBackend>(
         if !recovered {
             recovered = lockData(data, |conn| jobRepository::recoverOnStartup(conn, now())).is_some();
         }
-        match lockData(data, |conn| jobRepository::claimNext(conn, now())).flatten() {
+        let claimed = if paused.load(Ordering::SeqCst) { None } else { lockData(data, |conn| jobRepository::claimNext(conn, now())).flatten() };
+        match claimed {
             Some(job) => {
                 let attempts = job.attempts.max(1) as u32;
-                if processJob(data, gate, backend, job, now, notify).await == jobOutcome::retrying {
+                busy.store(true, Ordering::SeqCst);
+                let stop = || crate::appShutdown::isShuttingDown() || paused.load(Ordering::SeqCst);
+                let outcome = processJob(data, gate, backend, job, now, notify, &stop).await;
+                busy.store(false, Ordering::SeqCst);
+                if outcome == jobOutcome::retrying {
                     tokio::time::sleep(retryDelay * attempts).await;
                 }
             }
@@ -246,10 +267,35 @@ mod tests {
         let backend = fakeBackend { chunkCount: 2, ..Default::default() };
         let events = Mutex::new(0);
         let outcome =
-            processJob(&data, &aiGate::new(1), &backend, claim(&data), &|| 7, &|_| *events.lock().unwrap() += 1).await;
+            processJob(&data, &aiGate::new(1), &backend, claim(&data), &|| 7, &|_| *events.lock().unwrap() += 1, &|| false).await;
         assert_eq!(outcome, jobOutcome::succeeded);
         assert_eq!(*events.lock().unwrap(), 4);
         assert_eq!(lockData(&data, |conn| jobRepository::status(conn, "j1")).flatten().as_deref(), Some("succeeded"));
+    }
+
+    /// Job yang dihentikan setelah satu langkah tetap running, lalu dilanjutkan dari langkah tersimpannya setelah dipulihkan.
+    #[tokio::test]
+    async fn stoppedJobResumesFromItsSavedStep() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = setup(&dir);
+        configure(&data);
+        let backend = fakeBackend { chunkCount: 2, ..Default::default() };
+        let gate = aiGate::new(1);
+        let outcome = processJob(&data, &gate, &backend, claim(&data), &|| 7, &|_| {}, &|| true).await;
+        assert_eq!(outcome, jobOutcome::gone);
+        let saved = lockData(&data, |conn| {
+            Ok(conn.query_row("SELECT status, json_extract(stepState, '$.step') FROM jobs WHERE id = 'j1'", [], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?)
+        })
+        .unwrap();
+        assert_eq!(saved, ("running".to_string(), "embed".to_string()));
+        let chunkIds = || lockData(&data, |conn| Ok(conn.query_row("SELECT group_concat(id) FROM chunks", [], |row| row.get::<_, String>(0))?)).unwrap();
+        let before = chunkIds();
+        lockData(&data, |conn| jobRepository::recoverOnStartup(conn, 8)).unwrap();
+        let outcome = processJob(&data, &gate, &backend, claim(&data), &|| 9, &|_| {}, &|| false).await;
+        assert_eq!(outcome, jobOutcome::succeeded);
+        assert_eq!(chunkIds(), before, "the extract step is not repeated");
     }
 
     /// Kegagalan dicoba ulang lalu sumber ditandai gagal.
@@ -262,7 +308,7 @@ mod tests {
         let mut outcomes = Vec::new();
         for _ in 0..3 {
             let backend = fakeBackend { chunkCount: 2, failEmbedAt: Some(0), ..Default::default() };
-            outcomes.push(processJob(&data, &gate, &backend, claim(&data), &|| 7, &|_| {}).await);
+            outcomes.push(processJob(&data, &gate, &backend, claim(&data), &|| 7, &|_| {}, &|| false).await);
         }
         assert_eq!(outcomes, [jobOutcome::retrying, jobOutcome::retrying, jobOutcome::failed]);
         let source = lockData(&data, |conn| getSource(conn, "s1")).flatten().unwrap();
