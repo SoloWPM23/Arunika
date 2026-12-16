@@ -264,7 +264,8 @@
       "open": "Open folder",
       "move": "Move",
       "size": "Data size",
-      "privacy": "Notebooks, sources, notes and search indexes stay in this folder. Arunika sends nothing to the internet.",
+      "privacy": "Notebooks, sources, notes and search indexes stay in this folder. Arunika sends nothing to the internet. WebView2, the Windows component that draws this window, may send diagnostic data to Microsoft according to your Windows privacy settings.",
+      "encryption": "Arunika does not encrypt this folder. To protect it, turn on BitLocker or Device encryption in Windows Settings.",
       "moveTitle": "Move data folder",
       "moveBody": "Arunika copies all notebooks, sources and settings to {{target}}, checks the copy, and switches to it. Background work pauses while copying. The current folder is kept.",
       "moveConfirm": "Move data",
@@ -575,6 +576,7 @@
   },
   "archive": {
     "shareTitle": "Share & export",
+    "unencrypted": "The file is not encrypted. Anyone who has it can read the whole notebook.",
     "export": "Export",
     "import": "Import",
     "importTitle": "Import notebook",

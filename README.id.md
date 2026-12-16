@@ -14,7 +14,7 @@
   <img alt="Platform: Windows 10 dan 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-2F6B5E?style=flat-square">
   <img alt="Runtime: LM Studio" src="https://img.shields.io/badge/runtime-LM%20Studio-2F6B5E?style=flat-square">
   <img alt="Lisensi: AGPL-3.0" src="https://img.shields.io/badge/lisensi-AGPL--3.0-3a3a3a?style=flat-square">
-  <img alt="Status: dalam pengembangan" src="https://img.shields.io/badge/status-dalam%20pengembangan-b7791f?style=flat-square">
+  <img alt="Versi 1.0.0" src="https://img.shields.io/badge/versi-1.0.0-b7791f?style=flat-square">
 </p>
 
 <p align="center">
@@ -39,8 +39,8 @@ Arunika ditujukan untuk mahasiswa dan peneliti yang ingin jawaban yang bisa dite
   <a href="#privasi">Privasi</a> ·
   <a href="#seberapa-baik-hasilnya">Hasil uji</a> ·
   <a href="#cara-kerjanya">Cara kerjanya</a> ·
-  <a href="#mulai-menjalankan">Mulai menjalankan</a> ·
   <a href="#unduhan">Unduhan</a> ·
+  <a href="#mulai-menjalankan">Mulai menjalankan</a> ·
   <a href="#lisensi-dan-kredit">Lisensi</a>
 </p>
 
@@ -119,7 +119,7 @@ Semua screenshot di bawah adalah aplikasi yang sedang berjalan di build debug, d
       Topik utama sumber Anda sebagai pohon yang bisa dibuka, di-zoom, dan dijelajahi dengan keyboard. Ekspor sebagai PNG.
     </td>
     <td width="50%" valign="top">
-      <img src="readmeImages/share.png" width="100%" alt="Dialog Share and export dengan Notebook file (.arunika) terpilih sebesar 4.9 MB, opsi menyertakan indeks pencarian, dan dua opsi yang ditandai belum tersedia">
+      <img src="readmeImages/share.png" width="100%" alt="Dialog Share and export dengan Notebook file (.arunika) terpilih sebesar 4.9 MB, opsi menyertakan indeks pencarian, dua opsi yang ditandai belum tersedia, dan catatan bahwa file tidak dienkripsi">
       <br>
       <sub>Mengekspor notebook. Opsi berwarna abu-abu belum dibuat.</sub>
       <h3>Ekspor dan impor</h3>
@@ -150,23 +150,24 @@ Semua screenshot di bawah adalah aplikasi yang sedang berjalan di build debug, d
 ## Privasi
 
 - Arunika hanya terhubung ke alamat LM Studio yang Anda atur, dan alamat itu harus berada di komputer ini atau di jaringan lokal Anda.
-- Arunika tidak mengirim telemetri, tidak memeriksa update, dan tidak memuat font atau aset lain dari internet.
+- Arunika tidak mengirim telemetri, tidak memeriksa update, dan tidak memuat font atau aset lain dari internet. Jendelanya pun tidak bisa menjangkau internet: Content Security Policy yang ketat memblokir semua alamat luar.
 - Parsing dokumen berjalan di proses Python terpisah yang berkomunikasi dengan aplikasi lewat standard input dan output. Proses itu tidak membuka port jaringan.
 - Model reranker yang mengurutkan hasil pencarian ikut dibundel di aplikasi dan tidak pernah diunduh saat berjalan.
-- Notebook disimpan di folder data yang Anda pilih. Default-nya `%APPDATA%\Arunika`.
+- Notebook disimpan di folder data yang Anda pilih. Default-nya `%APPDATA%\Arunika`. Arunika tidak mengenkripsi folder ini maupun file `.arunika` hasil export; aktifkan BitLocker atau Device encryption di Windows jika Anda membutuhkannya.
+- Jendela Arunika digambar oleh WebView2, komponen Windows buatan Microsoft. Arunika mematikan fitur WebView2 yang menghubungi internet (pembaruan komponen, jaringan latar, SmartScreen). Runtime WebView2 sendiri tetap bisa mengirim data diagnostik ke Microsoft sesuai pengaturan privasi Windows Anda (Settings > Privacy & security > Diagnostics & feedback). Microsoft menyebutnya data kinerja dan keandalan, dan tidak menyediakan cara bagi aplikasi untuk mematikannya.
 
 ## Seberapa baik hasilnya
 
-Diukur pada 15 Desember 2026 di satu mesin uji (Intel i5-13500HX, RAM 16 GB, GPU RTX 4050 Laptop) dengan build debug, `google/gemma-4-e2b` untuk chat, dan `text-embedding-bge-m3` untuk embedding.
+Diukur pada 16 Desember 2026 dengan Arunika 1.0.0 hasil instal di satu mesin uji (Intel i5-13500HX, RAM 16 GB, GPU RTX 4050 Laptop), `google/gemma-4-e2b` untuk chat, dan `text-embedding-bge-m3` untuk embedding.
 
 | Yang diukur | Hasil | Target |
 |---|---|---|
-| Token pertama setelah bertanya (median dari 5) | 1,3 detik | 3 detik |
-| Token pertama jawaban itu sendiri, setelah penalaran (median dari 5) | 9,6 detik | 15 detik |
-| PDF 54 halaman siap dicari | 3,1 detik | 60 detik |
-| Laporan dari 7 sumber | 57,4 detik | 90 detik |
-| Pencarian di 300 sumber (30.000 passage, build release) | 109 sampai 180 ms | 300 ms |
-| Memori Arunika, web view, dan sidecar-nya saat idle | 197 sampai 214 MB | 300 MB |
+| Token pertama setelah bertanya (median dari 5) | 1,7 detik | 3 detik |
+| Token pertama jawaban itu sendiri, setelah penalaran (median dari 5) | 10,8 detik | 15 detik |
+| PDF 54 halaman siap dicari | 2,7 detik | 60 detik |
+| Laporan dari 7 sumber | 56,2 detik | 90 detik |
+| Pencarian di 300 sumber (30.000 passage) | 109 sampai 180 ms | 300 ms |
+| Memori Arunika, web view, dan sidecar-nya saat idle | 171 sampai 222 MB | 300 MB |
 
 Pada 51 pertanyaan uji atas empat dokumen, 78,6% pertanyaan yang bisa dijawab mendapat jawaban yang memuat semua fakta kunci yang diharapkan, dan setiap pertanyaan di luar isi sumber ditolak. Sitasi masih menjadi titik lemah: hanya 36,4% sitasi yang menunjuk ke passage yang tercantum di set uji untuk pertanyaan itu, jadi periksa passage-nya sebelum Anda mengandalkan sebuah jawaban. Ke-15 uji Studio (flashcard, kuis, dan mind map) menghasilkan output yang valid pada percobaan pertama.
 
@@ -178,7 +179,7 @@ Skripnya ada di [`eval/`](eval/): `runBenchmark.mjs` untuk kecepatan, `runEval.m
 - **Pencarian hybrid** menggabungkan pencarian vektor (sqlite-vec) dan pencarian teks penuh (FTS5, BM25) dengan reciprocal rank fusion. Cross-encoder multibahasa yang kecil (mMiniLM, ONNX int8) lalu mengurutkan ulang passage terbaik.
 - **Sidecar Python** mem-parsing dokumen, memecahnya menjadi passage, dan memanggil model. Sidecar berkomunikasi dengan inti Rust lewat JSON-RPC di stdin dan stdout.
 - **React 19 dan TypeScript** menggambar antarmuka.
-- **Tes:** 186 tes Rust, 122 tes antarmuka, dan 82 tes sidecar. Tes yang membutuhkan LM Studio yang sedang berjalan dilewati secara default.
+- **Tes:** 189 tes Rust, 123 tes antarmuka, dan 82 tes sidecar. Tes yang membutuhkan LM Studio yang sedang berjalan dilewati secara default.
 
 ```
 src/          antarmuka React
@@ -220,6 +221,14 @@ npm run tauri dev
 
 Saat pertama dibuka, Arunika menanyakan tempat penyimpanan data, menghubungkan LM Studio, dan membantu Anda memilih model.
 
+Untuk membuat installer Windows (sidecar dikemas dulu dengan PyInstaller, sehingga komputer tujuan tidak butuh Python):
+
+```
+npm run installer
+```
+
+Installer ditulis ke `src-tauri/target/release/bundle/nsis/`.
+
 Untuk menjalankan tes:
 
 ```
@@ -236,10 +245,17 @@ uv run ruff check .
 
 ## Unduhan
 
-**Segera hadir.** Installer Windows belum tersedia; installer adalah pekerjaan terakhir sebelum versi 1. Sampai saat itu, Arunika dijalankan dari source seperti dijelaskan di atas.
+Arunika 1.0.0 tersedia sebagai satu installer Windows, `Arunika_1.0.0_x64-setup.exe` (sekitar 126 MB). Installer akan dilampirkan di halaman Releases repository saat dipublikasikan; sampai saat itu, buat sendiri dengan `npm run installer` seperti dijelaskan di [Mulai menjalankan](#mulai-menjalankan).
+
+- Dipasang hanya untuk pengguna Anda, ke `%LOCALAPPDATA%\Arunika`, tanpa hak administrator, dengan shortcut di Start Menu dan Desktop.
+- Membawa Python sendiri, jadi komputer tidak perlu memilikinya. LM Studio dan dua model di [Mulai menjalankan](#mulai-menjalankan) tetap dibutuhkan.
+- Installer belum ditandatangani, jadi Windows mungkin menampilkan "Windows protected your PC". Pilih More info, lalu Run anyway.
+- Jika WebView2 belum ada (jarang di Windows 10 dan 11), installer mengunduhnya sekali dari Microsoft.
+- Klik dua kali file `.arunika` membuka Arunika di dialog Import.
+- Uninstall menghapus program tetapi tidak menghapus notebook Anda. Opsi "Delete the application data" di uninstaller ikut menghapus pengaturan Arunika dan cache WebView2 (folder `com.arunika.app`), tidak pernah folder notebook.
 
 > [!IMPORTANT]
-> **Status:** Arunika masih dalam pengembangan aktif dan baru diuji di satu mesin. Aplikasi ini hanya berjalan di Windows. Model yang dipakai untuk pengujian cukup kecil untuk laptop dengan RAM 8 GB, dan model kecil bisa salah: selalu buka passage yang dikutip sebelum memercayai sebuah jawaban. Fitur untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development". Issue dan saran dipersilakan; pull request belum diterima selama versi 1 masih dikembangkan.
+> **Status:** Arunika 1.0.0 baru diuji di satu mesin; uji di komputer kedua sudah direncanakan. Aplikasi ini hanya berjalan di Windows. Model yang dipakai untuk pengujian cukup kecil untuk laptop dengan RAM 8 GB, dan model kecil bisa salah: selalu buka passage yang dikutip sebelum memercayai sebuah jawaban. Fitur untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development". Issue dan saran dipersilakan; pull request belum diterima selama versi 1 masih dikembangkan.
 
 ---
 

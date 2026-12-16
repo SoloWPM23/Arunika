@@ -363,6 +363,8 @@ export const tauriApi = {
   exportNotebook: (notebookId: string, includeIndex: boolean): Promise<string | null> =>
     invoke<string | null>("exportNotebook", { notebookId, includeIndex }),
   pickArchive: () => invoke<string | null>("pickArchive"),
+  takeOpenedArchive: () => invoke<string | null>("takeOpenedArchive"),
+  onArchiveOpened: (handler: () => void): Promise<UnlistenFn> => listen("archiveOpened", handler),
   inspectArchive: (path: string) => invoke<archiveInfo>("inspectArchive", { path }),
   importNotebook: (path: string, mode: importMode) => invoke<string>("importNotebook", { path, mode }),
   onArchiveProgress: (handler: (progress: archiveProgress) => void): Promise<UnlistenFn> =>

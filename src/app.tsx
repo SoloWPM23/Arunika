@@ -202,6 +202,15 @@ export function App() {
     if (notice?.operation === "import" && notice.status === "done") setLibraryVersion((version) => version + 1);
   }, [notice]);
 
+  useEffect(() => {
+    if (!status?.onboardingCompleted) return;
+    // Membuka dialog import untuk file .arunika dari Explorer, saat aplikasi dibuka maupun sudah berjalan.
+    const take = () => void tauriApi.takeOpenedArchive().then((path) => path && setImportPath(path));
+    take();
+    const unlisten = tauriApi.onArchiveOpened(take);
+    return () => void unlisten.then((stop) => stop());
+  }, [status?.onboardingCompleted]);
+
   // Memilih file .arunika lalu membuka dialog import.
   const startImport = async () => {
     const path = await tauriApi.pickArchive().catch(() => null);

@@ -45,6 +45,8 @@ pub(crate) struct appState {
     pub(crate) vramBytes: Option<u64>,
     pub(crate) control: Mutex<commands::runtimeControlCommands::controlState>,
     pub(crate) activeAnswers: Mutex<std::collections::HashMap<String, Arc<chat::cancelSlot>>>,
+    openedArchive: Mutex<Option<String>>,
+    dataReady: tokio::sync::watch::Sender<bool>,
 }
 
 /// Status folder data dan onboarding untuk UI.
@@ -93,9 +95,27 @@ fn currentStatus(state: &appState) -> appStatus {
     }
 }
 
-/// Folder sidecar di repo untuk mode dev.
-fn devSidecarDir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar")
+/// Program, argumen, dan folder kerja sidecar: venv di repo saat dev, hasil bundel di samping aplikasi saat release.
+fn sidecarProgram() -> (PathBuf, &'static [&'static str], PathBuf) {
+    if cfg!(debug_assertions) {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("sidecar");
+        (dir.join(".venv").join("Scripts").join("python.exe"), &["-m", "arunikaSidecar"], dir)
+    } else {
+        let exe = std::env::current_exe().unwrap_or_default();
+        let dir = exe.parent().map(|parent| parent.join("sidecar")).unwrap_or_default();
+        (dir.join("arunikaSidecar.exe"), &[], dir)
+    }
+}
+
+/// Path file .arunika pertama di argumen peluncuran, misalnya dari klik dua kali di Explorer.
+fn archiveArgument(args: impl IntoIterator<Item = String>) -> Option<String> {
+    args.into_iter().skip(1).find(|arg| arg.to_lowercase().ends_with(".arunika"))
+}
+
+/// Mengambil file .arunika yang membuka aplikasi, sekali saja.
+#[tauri::command]
+fn takeOpenedArchive(state: tauri::State<'_, appState>) -> Option<String> {
+    lockOrRecover(&state.openedArchive).take()
 }
 
 /// Path log sidecar di dalam folder data.
@@ -111,10 +131,8 @@ fn sidecarLauncher(logPath: Arc<Mutex<Option<PathBuf>>>) -> sidecarSupervisor::l
             .and_then(|path| logging::logFile::open(path, logging::defaultMaxBytes).ok())
             .map(Arc::new);
         Box::pin(async move {
-            let dir = devSidecarDir();
-            let python = dir.join(".venv").join("Scripts").join("python.exe");
-            let (client, _notifications) =
-                sidecarClient::sidecarClient::spawn(&python, &["-m", "arunikaSidecar"], Some(&dir), log).await?;
+            let (program, args, dir) = sidecarProgram();
+            let (client, _notifications) = sidecarClient::sidecarClient::spawn(&program, args, Some(&dir), log).await?;
             Ok(client)
         })
     })
@@ -130,10 +148,16 @@ async fn getSidecarInfo(state: tauri::State<'_, appState>) -> Result<Value, Stri
         .map_err(|error| error.to_string())
 }
 
+/// Status aplikasi setelah folder data selesai dibuka saat startup, supaya UI tidak mengira onboarding belum selesai.
+async fn readyStatus(state: &appState) -> appStatus {
+    let _ = state.dataReady.subscribe().wait_for(|ready| *ready).await;
+    currentStatus(state)
+}
+
 /// Mengambil status aplikasi.
 #[tauri::command]
 async fn getAppStatus(state: tauri::State<'_, appState>) -> Result<appStatus, String> {
-    Ok(currentStatus(&state))
+    Ok(readyStatus(&state).await)
 }
 
 /// Mengonfigurasi folder data lalu membangunkan worker job.
@@ -315,6 +339,7 @@ fn openDataDirOnStartup(state: &appState) {
     }
     *lockOrRecover(&state.data) = data;
     *lockOrRecover(&state.lastError) = lastError;
+    state.dataReady.send_replace(true);
 }
 
 /// Membuka folder data dari config.json dan mengembalikan error-nya untuk UI.
@@ -337,7 +362,13 @@ fn openConfiguredDataDir(configRoot: Option<&Path>) -> (Option<storage::openedDa
 pub fn run() {
     let sidecarLogPath = Arc::new(Mutex::new(None));
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focusMainWindow(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            focusMainWindow(app);
+            if let Some(path) = archiveArgument(args) {
+                *lockOrRecover(&app.state::<appState>().openedArchive) = Some(path);
+                let _ = app.emit("archiveOpened", ());
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .manage(appState {
             supervisor: Arc::new(sidecarSupervisor::sidecarSupervisor::new(
@@ -353,6 +384,8 @@ pub fn run() {
             vramBytes: gpuProbe::largestDedicatedVram(),
             control: Mutex::new(Default::default()),
             activeAnswers: Mutex::new(Default::default()),
+            openedArchive: Mutex::new(archiveArgument(std::env::args())),
+            dataReady: tokio::sync::watch::channel(false).0,
         })
         .setup(|app| {
             openDataDirOnStartup(&app.state::<appState>());
@@ -471,7 +504,8 @@ pub fn run() {
             commands::archiveCommands::exportNotebook,
             commands::archiveCommands::pickArchive,
             commands::archiveCommands::inspectArchive,
-            commands::archiveCommands::importNotebook
+            commands::archiveCommands::importNotebook,
+            takeOpenedArchive
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -495,7 +529,11 @@ pub fn run() {
             }
             tauri::RunEvent::Exit => {
                 logging::appEvent("event loop exited");
-                if !appShutdown::isFinished() {
+                if appShutdown::markStarted() {
+                    logging::appEvent("shutdown started at exit");
+                    let ops = appShutdownOps { app: app.clone() };
+                    tauri::async_runtime::block_on(appShutdown::runShutdown(&ops, &appShutdown::stepTimeouts::atExit()));
+                } else if !appShutdown::isFinished() {
                     closeDataDir(&app.state::<appState>());
                 }
             }
@@ -507,15 +545,9 @@ pub fn run() {
 mod tests {
     use super::*;
 
-    /// Menutup folder data melakukan checkpoint dan menghapus file WAL.
-    #[test]
-    fn closeDataDirCheckpointsAndRemovesWal() {
-        let root = tempfile::tempdir().unwrap();
-        let opened = storage::openDataDir(root.path()).unwrap();
-        db::notebookRepository::createNotebook(&opened.connection, "n1", "Thesis", 1).unwrap();
-        let wal = root.path().join("arunika.db-wal");
-        assert!(wal.exists());
-        let state = appState {
+    /// State aplikasi untuk tes tanpa sidecar.
+    fn testState(data: Option<storage::openedDataDir>, ready: bool) -> appState {
+        appState {
             supervisor: Arc::new(sidecarSupervisor::sidecarSupervisor::new(
                 Arc::new(|| Box::pin(async { Err(sidecarClient::sidecarError::exited) })),
                 sidecarSupervisor::supervisorTiming::default(),
@@ -524,14 +556,52 @@ mod tests {
             gate: aiGate::aiGate::new(1),
             jobWake: Arc::new(Notify::new()),
             configRoot: None,
-            data: Mutex::new(Some(opened)),
+            data: Mutex::new(data),
             lastError: Mutex::new(None),
             vramBytes: None,
             control: Mutex::new(Default::default()),
             activeAnswers: Mutex::new(Default::default()),
-        };
+            openedArchive: Mutex::new(None),
+            dataReady: tokio::sync::watch::channel(ready).0,
+        }
+    }
+
+    /// Status menunggu folder data startup selesai dibuka, lalu melaporkannya sudah terkonfigurasi.
+    #[tokio::test]
+    async fn statusWaitsForTheStartupDataFolder() {
+        let root = tempfile::tempdir().unwrap();
+        let state = Arc::new(testState(None, false));
+        let waiting = tokio::spawn({
+            let state = state.clone();
+            async move { readyStatus(&state).await.configured }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!waiting.is_finished());
+        *lockOrRecover(&state.data) = Some(storage::openDataDir(root.path()).unwrap());
+        state.dataReady.send_replace(true);
+        assert!(waiting.await.unwrap());
+    }
+
+    /// Menutup folder data melakukan checkpoint dan menghapus file WAL.
+    #[test]
+    fn closeDataDirCheckpointsAndRemovesWal() {
+        let root = tempfile::tempdir().unwrap();
+        let opened = storage::openDataDir(root.path()).unwrap();
+        db::notebookRepository::createNotebook(&opened.connection, "n1", "Thesis", 1).unwrap();
+        let wal = root.path().join("arunika.db-wal");
+        assert!(wal.exists());
+        let state = testState(Some(opened), true);
         closeDataDir(&state);
         assert!(lockOrRecover(&state.data).is_none());
         assert!(!wal.exists());
+    }
+
+    /// Argumen .arunika pertama setelah nama program dikenali tanpa peduli huruf besar.
+    #[test]
+    fn archiveArgumentFindsTheArchivePath() {
+        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        assert_eq!(archiveArgument(args(&["a.arunika", "C:\\x\\Thesis.ARUNIKA"])), Some("C:\\x\\Thesis.ARUNIKA".into()));
+        assert_eq!(archiveArgument(args(&["arunika.exe", "--flag", "notes.zip"])), None);
+        assert_eq!(archiveArgument(args(&["arunika.exe"])), None);
     }
 }

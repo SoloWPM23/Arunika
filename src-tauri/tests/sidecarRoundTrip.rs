@@ -32,7 +32,7 @@ async fn initializeRoundTrip() {
         .await
         .expect("initialize");
     assert_eq!(result["protocolVersion"], 1);
-    assert_eq!(result["sidecarVersion"], "0.1.0");
+    assert_eq!(result["sidecarVersion"], "1.0.0");
     client.shutdown().await.expect("shutdown");
 }
 

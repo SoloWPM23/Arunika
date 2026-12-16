@@ -125,6 +125,7 @@ export function ShareDialog({ notebook, tasks, onClose }: shareDialogProps) {
           <Toggle checked={false} onChange={() => {}} labelledBy={`${ids}network`} />
         </span>
       </LockedFeature>
+      <p className={styles.result}>{t("archive.unencrypted")}</p>
       {task && <ProgressRow label={t("archive.exporting")} percent={archivePercent(task)} />}
       {task?.status === "done" && <p className={styles.result}>{t("archive.exported", { path: task.path })}</p>}
       {(error || task?.status === "failed") && (

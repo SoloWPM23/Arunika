@@ -260,7 +260,8 @@
       "open": "Buka folder",
       "move": "Pindahkan",
       "size": "Ukuran data",
-      "privacy": "Notebook, sumber, catatan, dan indeks pencarian tetap di folder ini. Arunika tidak mengirim apa pun ke internet.",
+      "privacy": "Notebook, sumber, catatan, dan indeks pencarian tetap di folder ini. Arunika tidak mengirim apa pun ke internet. WebView2, komponen Windows yang menggambar jendela ini, dapat mengirim data diagnostik ke Microsoft sesuai pengaturan privasi Windows Anda.",
+      "encryption": "Arunika tidak mengenkripsi folder ini. Untuk melindunginya, aktifkan BitLocker atau Device encryption di Windows Settings.",
       "moveTitle": "Pindahkan folder data",
       "moveBody": "Arunika menyalin semua notebook, sumber, dan pengaturan ke {{target}}, memeriksa salinannya, lalu beralih ke sana. Pekerjaan latar dijeda selama penyalinan. Folder saat ini tetap disimpan.",
       "moveConfirm": "Pindahkan data",
@@ -565,6 +566,7 @@
     "askSubtopic": "Jelaskan {{topic}} dalam konteks {{parent}}."
   },
   "archive": {
+    "unencrypted": "File ini tidak dienkripsi. Siapa pun yang memegangnya bisa membaca seluruh isi notebook.",
     "shareTitle": "Bagikan & ekspor",
     "export": "Ekspor",
     "import": "Impor",

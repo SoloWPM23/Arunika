@@ -14,7 +14,7 @@
   <img alt="Platform: Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%C2%B7%2011-2F6B5E?style=flat-square">
   <img alt="Runtime: LM Studio" src="https://img.shields.io/badge/runtime-LM%20Studio-2F6B5E?style=flat-square">
   <img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-3a3a3a?style=flat-square">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-b7791f?style=flat-square">
+  <img alt="Version 1.0.0" src="https://img.shields.io/badge/version-1.0.0-b7791f?style=flat-square">
 </p>
 
 <p align="center">
@@ -39,8 +39,8 @@ It is meant for students and researchers who want answers they can trace back to
   <a href="#privacy">Privacy</a> ·
   <a href="#how-well-it-works">How well it works</a> ·
   <a href="#under-the-hood">Under the hood</a> ·
-  <a href="#get-started">Get started</a> ·
   <a href="#downloads">Downloads</a> ·
+  <a href="#get-started">Get started</a> ·
   <a href="#license-and-credits">License</a>
 </p>
 
@@ -119,7 +119,7 @@ Every screenshot below is the app running on a debug build, with a notebook of o
       The main topics of your sources as a tree you can expand, zoom and move around with the keyboard. Export it as a PNG.
     </td>
     <td width="50%" valign="top">
-      <img src="readmeImages/share.png" width="100%" alt="The Share and export dialog with Notebook file (.arunika) selected at 4.9 MB, an option to include the search index, and two options marked as not available yet">
+      <img src="readmeImages/share.png" width="100%" alt="The Share and export dialog with Notebook file (.arunika) selected at 4.9 MB, an option to include the search index, two options marked as not available yet, and a note that the file is not encrypted">
       <br>
       <sub>Exporting a notebook. Options in grey are not built yet.</sub>
       <h3>Export and import</h3>
@@ -150,23 +150,24 @@ Every screenshot below is the app running on a debug build, with a notebook of o
 ## Privacy
 
 - Arunika connects only to the LM Studio address you configure, and that address must be on this computer or your local network.
-- It sends no telemetry, checks for no updates, and loads no fonts or other assets from the internet.
+- It sends no telemetry, checks for no updates, and loads no fonts or other assets from the internet. Its window cannot reach the internet either: a strict Content Security Policy blocks every outside address.
 - Document parsing runs in a separate Python process that talks to the app over standard input and output. It opens no network port.
 - The reranker model that orders search results ships with the app and is never downloaded at runtime.
-- Notebooks live in the data folder you choose. By default that is `%APPDATA%\Arunika`.
+- Notebooks live in the data folder you choose. By default that is `%APPDATA%\Arunika`. Arunika does not encrypt this folder or exported `.arunika` files; turn on BitLocker or Device encryption in Windows if you need that.
+- The window is drawn by WebView2, a Windows component from Microsoft. Arunika turns off the WebView2 features that reach the internet (component updates, background networking, SmartScreen). The WebView2 runtime itself may still send diagnostic data to Microsoft according to your Windows privacy settings (Settings > Privacy & security > Diagnostics & feedback). Microsoft describes this as performance and reliability data, and it offers apps no way to switch it off.
 
 ## How well it works
 
-Measured on 15 December 2026 on one test machine (Intel i5-13500HX, 16 GB RAM, RTX 4050 Laptop GPU) with a debug build, `google/gemma-4-e2b` for chat and `text-embedding-bge-m3` for embeddings.
+Measured on 16 December 2026 with the installed 1.0.0 release on one test machine (Intel i5-13500HX, 16 GB RAM, RTX 4050 Laptop GPU), `google/gemma-4-e2b` for chat and `text-embedding-bge-m3` for embeddings.
 
 | What | Result | Target |
 |---|---|---|
-| First token after asking a question (median of 5) | 1.3 s | 3 s |
-| First token of the answer itself, after the reasoning (median of 5) | 9.6 s | 15 s |
-| 54-page PDF ready to search | 3.1 s | 60 s |
-| Report from 7 sources | 57.4 s | 90 s |
-| Search across 300 sources (30,000 passages, release build) | 109 to 180 ms | 300 ms |
-| Memory of Arunika, its web view and its sidecar, idle | 197 to 214 MB | 300 MB |
+| First token after asking a question (median of 5) | 1.7 s | 3 s |
+| First token of the answer itself, after the reasoning (median of 5) | 10.8 s | 15 s |
+| 54-page PDF ready to search | 2.7 s | 60 s |
+| Report from 7 sources | 56.2 s | 90 s |
+| Search across 300 sources (30,000 passages) | 109 to 180 ms | 300 ms |
+| Memory of Arunika, its web view and its sidecar, idle | 171 to 222 MB | 300 MB |
 
 On a set of 51 test questions over four documents, 78.6% of the answerable questions got an answer containing every expected key fact, and every question outside the sources was declined. Citations are the weak spot: only 36.4% of citations pointed to a passage the test set lists for that question, so check the passages before you rely on an answer. All 15 Studio test runs (flashcards, quiz and mind map) produced valid output on the first attempt.
 
@@ -178,7 +179,7 @@ The scripts are in [`eval/`](eval/): `runBenchmark.mjs` for speed, `runEval.mjs`
 - **Hybrid search** combines vector search (sqlite-vec) with full-text search (FTS5, BM25) through reciprocal rank fusion. A small multilingual cross-encoder (mMiniLM, ONNX int8) then reranks the best passages.
 - **A Python sidecar** parses documents, splits them into passages and calls the model. It talks to the Rust core over JSON-RPC on stdin and stdout.
 - **React 19 and TypeScript** draw the interface.
-- **Tests:** 186 Rust tests, 122 interface tests and 82 sidecar tests. Tests that need a running LM Studio are skipped by default.
+- **Tests:** 189 Rust tests, 123 interface tests and 82 sidecar tests. Tests that need a running LM Studio are skipped by default.
 
 ```
 src/          React interface
@@ -220,6 +221,14 @@ npm run tauri dev
 
 On first launch Arunika asks where to store your data, connects to LM Studio, and helps you pick your models.
 
+To build the Windows installer (the sidecar is packed with PyInstaller first, so the installer needs no Python on the target computer):
+
+```
+npm run installer
+```
+
+The installer is written to `src-tauri/target/release/bundle/nsis/`.
+
 To run the tests:
 
 ```
@@ -236,10 +245,17 @@ uv run ruff check .
 
 ## Downloads
 
-**Coming soon.** There is no Windows installer yet; it is the last piece of work before version 1. Until then, Arunika runs from source as described above.
+Arunika 1.0.0 ships as one Windows installer, `Arunika_1.0.0_x64-setup.exe` (about 126 MB). It will be attached to the repository's Releases page when it is published; until then, build it with `npm run installer` as described under [Get started](#get-started).
+
+- It installs for your user only, into `%LOCALAPPDATA%\Arunika`, without administrator rights, and adds Start Menu and Desktop shortcuts.
+- It brings its own Python, so the computer does not need one. You still need LM Studio and the two models listed under [Get started](#get-started).
+- The installer is not code-signed yet, so Windows may show "Windows protected your PC". Choose More info, then Run anyway.
+- If WebView2 is missing (rare on Windows 10 and 11), the installer downloads it from Microsoft once.
+- Double-clicking a `.arunika` file opens Arunika at the Import dialog.
+- Uninstalling removes the program but keeps your notebooks. The uninstaller's "Delete the application data" option also removes Arunika's settings and WebView2 cache (the `com.arunika.app` folders), never the notebook folder.
 
 > [!IMPORTANT]
-> **Status:** Arunika is in active development and has been tested on one machine. It runs on Windows only. The models it is tested with are small enough for an 8 GB laptop, and small models make mistakes: always open the cited passages before you trust an answer. Features planned for later versions appear in the interface as locked and marked "Under development". Issues and suggestions are welcome; pull requests are not accepted while version 1 is in development.
+> **Status:** Arunika 1.0.0 has been tested on one machine; a test on a second computer is planned. It runs on Windows only. The models it is tested with are small enough for an 8 GB laptop, and small models make mistakes: always open the cited passages before you trust an answer. Features planned for later versions appear in the interface as locked and marked "Under development". Issues and suggestions are welcome; pull requests are not accepted while version 1 is in development.
 
 ---
 

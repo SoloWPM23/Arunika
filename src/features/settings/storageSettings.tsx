@@ -72,6 +72,7 @@ export function StorageSettings({ status, onStatusChange }: storageSettingsProps
         <p className={styles.rowValue}>{dataBytes === null ? "" : formatBytes(dataBytes, i18n.language)}</p>
       </div>
       <p className={styles.note}>{t("settings.storage.privacy")}</p>
+      <p className={styles.note}>{t("settings.storage.encryption")}</p>
 
       {stage && (
         <Modal

@@ -59,7 +59,7 @@ def testReadMessageHandlesLargeBody():
 def testInitializeReturnsVersion():
     responses = byId(serveMessages([{"jsonrpc": "2.0", "id": 1, "method": "initialize"}]))
     assert responses[1]["result"] == {
-        "sidecarVersion": "0.1.0",
+        "sidecarVersion": "1.0.0",
         "protocolVersion": 1,
         "capabilities": [],
     }

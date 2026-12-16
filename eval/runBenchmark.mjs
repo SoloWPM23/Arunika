@@ -201,7 +201,7 @@ const line = (name, values, targetMs) => {
 
 // Menyusun laporan Markdown dari hasil benchmark hari itu.
 function markdown(date, results) {
-  const lines = [`# Benchmark kinerja ${date}`, "", "Diukur lewat aplikasi build debug dengan model uji SRS bagian 1.3, di mesin uji. Waktu token diukur di webview dari pengiriman pertanyaan sampai event token pertama.", ""];
+  const lines = [`# Benchmark kinerja ${date}`, "", "Diukur lewat aplikasi Arunika yang sedang berjalan dengan model uji SRS bagian 1.3, di mesin uji. Waktu token diukur di webview dari pengiriman pertanyaan sampai event token pertama.", ""];
   lines.push("| Ukuran | Median | Min | Maks | Target | Hasil |", "|---|---|---|---|---|---|");
   const { ttft: chat = [], ingest: pdf = [], report: studio = [] } = results;
   lines.push(line("Token pertama (NFR-PERF-01)", chat.map((row) => row.firstTokenMs), 3000));

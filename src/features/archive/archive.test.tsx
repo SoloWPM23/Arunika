@@ -61,6 +61,11 @@ describe("ShareDialog", () => {
     await screen.findByText(/186 MB/);
     expect(screen.getAllByText("Under development")).toHaveLength(2);
   });
+
+  it("warns that anyone with the file can read the notebook", async () => {
+    render(<ShareDialog notebook={notebook} tasks={{}} onClose={vi.fn()} />);
+    expect(await screen.findByText(/Anyone who has it can read the whole notebook/)).toBeInTheDocument();
+  });
 });
 
 describe("ImportDialog", () => {

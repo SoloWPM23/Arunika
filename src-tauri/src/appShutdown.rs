@@ -45,6 +45,18 @@ impl Default for stepTimeouts {
     }
 }
 
+impl stepTimeouts {
+    /// Batas pendek saat Windows atau installer mengakhiri aplikasi dan hanya memberi beberapa detik.
+    pub fn atExit() -> Self {
+        Self {
+            stoppingWork: Duration::from_secs(2),
+            releasingModels: Duration::from_secs(8),
+            stoppingSidecar: Duration::from_secs(3),
+            closingData: Duration::from_secs(3),
+        }
+    }
+}
+
 /// Hasil satu langkah penutupan.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum stepOutcome {
@@ -224,5 +236,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(400));
         assert!(fired.load(Ordering::SeqCst));
         assert!(!quiet.load(Ordering::SeqCst));
+    }
+
+    /// Batas penutupan saat aplikasi diakhiri Windows atau installer tetap di bawah 20 detik.
+    #[test]
+    fn atExitStaysWithinFewSeconds() {
+        let limits = stepTimeouts::atExit();
+        let total = limits.stoppingWork + limits.releasingModels + limits.stoppingSidecar + limits.closingData;
+        assert!(total < Duration::from_secs(20));
     }
 }

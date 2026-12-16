@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Arunika",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.arunika.app",
   "build": {
     "frontendDist": "../dist",
@@ -19,7 +19,8 @@
         "resizable": true,
         "maximized": true,
         "fullscreen": false,
-        "visible": false
+        "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-component-update --disable-background-networking --disable-domain-reliability --no-pings --proxy-server=127.0.0.1:9 --proxy-bypass-list=*.localhost"
       },
       {
         "label": "splash",
@@ -32,16 +33,26 @@
         "decorations": false,
         "center": true,
         "shadow": true,
-        "visible": false
+        "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-component-update --disable-background-networking --disable-domain-reliability --no-pings --proxy-server=127.0.0.1:9 --proxy-bypass-list=*.localhost"
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob:",
+        "font-src": "'self' data:",
+        "connect-src": "ipc: http://ipc.localhost"
+      }
     }
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -49,8 +60,26 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "android": {
-      "debugApplicationIdSuffix": ".debug"
+    "fileAssociations": [
+      {
+        "ext": [
+          "arunika"
+        ],
+        "name": "Arunika notebook",
+        "description": "Arunika notebook",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "icons/installer/installerSidebar.bmp",
+        "headerImage": "icons/installer/installerHeader.bmp",
+        "uninstallerHeaderImage": "icons/installer/installerHeader.bmp",
+        "installerHooks": "installerHooks.nsh"
+      }
     }
   }
 }
