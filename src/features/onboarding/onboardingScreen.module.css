@@ -279,3 +279,44 @@
   color: var(--status-warning);
   overflow-wrap: anywhere;
 }
+
+@media (max-width: 960px) {
+  .page {
+    padding: var(--space-6);
+  }
+
+  .card {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .intro {
+    gap: var(--space-3);
+    padding: var(--space-6) var(--space-8);
+  }
+
+  .logo {
+    width: 40px;
+    height: 40px;
+  }
+
+  .headline {
+    font: 600 22px/28px var(--font-family);
+  }
+
+  .lead,
+  .illustration {
+    display: none;
+  }
+
+  .steps {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    margin-top: var(--space-2);
+  }
+
+  .content {
+    padding: var(--space-8);
+  }
+}

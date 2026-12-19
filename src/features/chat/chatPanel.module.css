@@ -195,6 +195,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
@@ -215,9 +216,9 @@
 
 .chip {
   min-height: 32px;
-  padding: 0 var(--space-3);
+  padding: 6px var(--space-3);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-full);
+  border-radius: 16px;
   background: var(--bg-surface);
   color: var(--text-primary);
   font: 400 13px/18px var(--font-family);
@@ -262,6 +263,8 @@
   background: transparent;
   color: var(--text-primary);
   font: 400 15px/24px var(--font-family);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .composer input::placeholder {

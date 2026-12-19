@@ -30,6 +30,33 @@ import { ReportView } from "../studio/reportView";
 import { StudioOutputCard } from "../studio/studioOutputCard";
 import styles from "./notebookScreen.module.css";
 
+// Lebar jendela tempat hanya satu panel samping yang terbuka penuh agar chat tetap lapang.
+const narrowWindowQuery = "(max-width: 1100px)";
+
+// Mengikuti apakah jendela sedang lebih sempit dari batas tiga panel.
+function useNarrowWindow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(narrowWindowQuery).matches);
+  useEffect(() => {
+    const query = window.matchMedia(narrowWindowQuery);
+    // Memperbarui status saat jendela melewati batas lebar.
+    const onChange = (event: MediaQueryListEvent) => setNarrow(event.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return narrow;
+}
+
+// Panel samping yang diciutkan sementara karena jendela sempit: yang tidak terakhir dibuka, hanya jika keduanya terbuka.
+export function widthHiddenPanel(
+  narrow: boolean,
+  sourcesOpen: boolean,
+  studioOpen: boolean,
+  lastOpened: collapsiblePanel,
+): collapsiblePanel | null {
+  if (!narrow || !sourcesOpen || !studioOpen) return null;
+  return lastOpened === "sources" ? "studio" : "sources";
+}
+
 // Tile Studio beserta ikon, status kunci, dan tipe output-nya.
 type studioTile = { key: string; icon: string; locked: boolean; kind?: studioType };
 
@@ -138,15 +165,31 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const [customizing, setCustomizing] = useState<{ kind: studioType; template?: reportTemplate } | null>(null);
   const [queuedQuestion, setQueuedQuestion] = useState<{ id: number; text: string } | null>(null);
   const [collapsed, setCollapsed] = useState<collapsiblePanel[]>([]);
+  const [lastOpened, setLastOpened] = useState<collapsiblePanel>("sources");
+  const narrow = useNarrowWindow();
 
   useEffect(() => {
     void tauriApi.getCollapsedPanels().then(setCollapsed).catch(() => {});
   }, []);
 
-  // Menciutkan atau membuka panel, menutup pesan error yang sudah dibaca, lalu menyimpan pilihannya untuk semua notebook.
+  useEffect(() => {
+    if (viewing) setLastOpened("sources");
+  }, [viewing]);
+
+  useEffect(() => {
+    if (openNote) setLastOpened("studio");
+  }, [openNote]);
+
+  // Menciutkan atau membuka panel lalu menyimpannya; panel yang hanya diciutkan karena jendela sempit cukup ditukar tanpa disimpan.
   const togglePanel = (panel: collapsiblePanel) => {
     setError(null);
-    const next = collapsed.includes(panel) ? collapsed.filter((item) => item !== panel) : [...collapsed, panel];
+    if (panel === hiddenByWidth) {
+      setLastOpened(panel);
+      return;
+    }
+    const opening = collapsed.includes(panel);
+    const next = opening ? collapsed.filter((item) => item !== panel) : [...collapsed, panel];
+    if (opening) setLastOpened(panel);
     setCollapsed(next);
     void tauriApi.saveCollapsedPanels(next).catch((reason) => setError(String(reason)));
   };
@@ -234,8 +277,11 @@ export function NotebookScreen({ notebook, embeddingModel, modelName }: notebook
   const editingNote = openNote === "new" || shownNote !== undefined;
 
   const viewed = sources.find((source) => source.id === viewing);
-  const sourcesCollapsed = collapsed.includes("sources") && !viewed && !error;
-  const studioCollapsed = collapsed.includes("studio") && !editingNote;
+  const sourcesOpen = !collapsed.includes("sources") || !!viewed || !!error;
+  const studioOpen = !collapsed.includes("studio") || editingNote;
+  const hiddenByWidth = widthHiddenPanel(narrow, sourcesOpen, studioOpen, lastOpened);
+  const sourcesCollapsed = !sourcesOpen || hiddenByWidth === "sources";
+  const studioCollapsed = !studioOpen || hiddenByWidth === "studio";
   const usableSourceCount = sources.filter((source) => source.status === "ready" && source.isSelected).length;
   const withoutGuide = sources.filter((source) => source.status === "summarizing" && source.isSelected).length;
   const studioBlocked = usableSourceCount + withoutGuide === 0 ? t("studio.noSources") : null;

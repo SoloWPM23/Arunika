@@ -6,12 +6,26 @@
   gap: var(--space-2);
   min-height: 56px;
   padding: 0 var(--space-3) 0 var(--space-2);
+  container-type: inline-size;
 }
 
 .headerTitle {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
   font: var(--text-h3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (max-width: 460px) {
+  .buttonLabel {
+    display: none;
+  }
+
+  .compactButton {
+    padding: 0 var(--space-3);
+  }
 }
 
 .menuAnchor {

@@ -69,11 +69,24 @@ export function ReportView({ outputId, modelName, onClose, onOpenCitation, onCus
       <div className={styles.header}>
         <IconButton icon="chevronLeft" label={t("studio.backToChat")} onClick={onClose} />
         <h2 className={styles.headerTitle}>{t("studio.reports")}</h2>
-        <Button variant="ghost" icon={copied ? "check" : "copy"} disabled={!detail} onClick={() => void copy()}>
-          {copied ? t("studio.copied") : t("studio.copy")}
+        <Button
+          variant="ghost"
+          icon={copied ? "check" : "copy"}
+          className={styles.compactButton}
+          aria-label={copied ? t("studio.copied") : t("studio.copy")}
+          disabled={!detail}
+          onClick={() => void copy()}
+        >
+          <span className={styles.buttonLabel}>{copied ? t("studio.copied") : t("studio.copy")}</span>
         </Button>
-        <Button icon="download" disabled={!detail} onClick={() => void exportFile()}>
-          {t("studio.export")}
+        <Button
+          icon="download"
+          className={styles.compactButton}
+          aria-label={t("studio.export")}
+          disabled={!detail}
+          onClick={() => void exportFile()}
+        >
+          <span className={styles.buttonLabel}>{t("studio.export")}</span>
         </Button>
         <StudioOutputMenu
           outputId={outputId}
