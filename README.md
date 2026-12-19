@@ -245,7 +245,7 @@ uv run ruff check .
 
 ## Downloads
 
-Arunika 1.0.0 ships as one Windows installer, `Arunika_1.0.0_x64-setup.exe` (about 126 MB). It will be attached to the repository's Releases page when it is published; until then, build it with `npm run installer` as described under [Get started](#get-started).
+Arunika 1.0.0 ships as one Windows installer, `Arunika_1.0.0_x64-setup.exe` (about 126 MB). Download it from the [v1.0.0 release](https://github.com/SoloWPM23/Arunika/releases/tag/v1.0.0), or build it yourself with `npm run installer` as described under [Get started](#get-started).
 
 - It installs for your user only, into `%LOCALAPPDATA%\Arunika`, without administrator rights, and adds Start Menu and Desktop shortcuts.
 - It brings its own Python, so the computer does not need one. You still need LM Studio and the two models listed under [Get started](#get-started).
@@ -255,7 +255,7 @@ Arunika 1.0.0 ships as one Windows installer, `Arunika_1.0.0_x64-setup.exe` (abo
 - Uninstalling removes the program but keeps your notebooks. The uninstaller's "Delete the application data" option also removes Arunika's settings and WebView2 cache (the `com.arunika.app` folders), never the notebook folder.
 
 > [!IMPORTANT]
-> **Status:** Arunika 1.0.0 has been tested on one machine; a test on a second computer is planned. It runs on Windows only. The models it is tested with are small enough for an 8 GB laptop, and small models make mistakes: always open the cited passages before you trust an answer. Features planned for later versions appear in the interface as locked and marked "Under development". Issues and suggestions are welcome; pull requests are not accepted while version 1 is in development.
+> **Status:** Arunika 1.0.0 was released on 19 December 2026 and has been tested on one machine; a test on a second computer is planned. It runs on Windows only. The models it is tested with are small enough for an 8 GB laptop, and small models make mistakes: always open the cited passages before you trust an answer. Features planned for later versions appear in the interface as locked and marked "Under development". Issues and suggestions are welcome; pull requests are not accepted while version 1 is in development.
 
 ---
 

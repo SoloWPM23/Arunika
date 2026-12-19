@@ -245,7 +245,7 @@ uv run ruff check .
 
 ## Unduhan
 
-Arunika 1.0.0 tersedia sebagai satu installer Windows, `Arunika_1.0.0_x64-setup.exe` (sekitar 126 MB). Installer akan dilampirkan di halaman Releases repository saat dipublikasikan; sampai saat itu, buat sendiri dengan `npm run installer` seperti dijelaskan di [Mulai menjalankan](#mulai-menjalankan).
+Arunika 1.0.0 tersedia sebagai satu installer Windows, `Arunika_1.0.0_x64-setup.exe` (sekitar 126 MB). Unduh dari [release v1.0.0](https://github.com/SoloWPM23/Arunika/releases/tag/v1.0.0), atau buat sendiri dengan `npm run installer` seperti dijelaskan di [Mulai menjalankan](#mulai-menjalankan).
 
 - Dipasang hanya untuk pengguna Anda, ke `%LOCALAPPDATA%\Arunika`, tanpa hak administrator, dengan shortcut di Start Menu dan Desktop.
 - Membawa Python sendiri, jadi komputer tidak perlu memilikinya. LM Studio dan dua model di [Mulai menjalankan](#mulai-menjalankan) tetap dibutuhkan.
@@ -255,7 +255,7 @@ Arunika 1.0.0 tersedia sebagai satu installer Windows, `Arunika_1.0.0_x64-setup.
 - Uninstall menghapus program tetapi tidak menghapus notebook Anda. Opsi "Delete the application data" di uninstaller ikut menghapus pengaturan Arunika dan cache WebView2 (folder `com.arunika.app`), tidak pernah folder notebook.
 
 > [!IMPORTANT]
-> **Status:** Arunika 1.0.0 baru diuji di satu mesin; uji di komputer kedua sudah direncanakan. Aplikasi ini hanya berjalan di Windows. Model yang dipakai untuk pengujian cukup kecil untuk laptop dengan RAM 8 GB, dan model kecil bisa salah: selalu buka passage yang dikutip sebelum memercayai sebuah jawaban. Fitur untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development". Issue dan saran dipersilakan; pull request belum diterima selama versi 1 masih dikembangkan.
+> **Status:** Arunika 1.0.0 dirilis pada 19 Desember 2026 dan baru diuji di satu mesin; uji di komputer kedua sudah direncanakan. Aplikasi ini hanya berjalan di Windows. Model yang dipakai untuk pengujian cukup kecil untuk laptop dengan RAM 8 GB, dan model kecil bisa salah: selalu buka passage yang dikutip sebelum memercayai sebuah jawaban. Fitur untuk versi berikutnya tampil di antarmuka dalam keadaan terkunci dengan label "Under development". Issue dan saran dipersilakan; pull request belum diterima selama versi 1 masih dikembangkan.
 
 ---
 
